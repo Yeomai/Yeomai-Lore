@@ -8,6 +8,7 @@ coverage/
 *.log
 *.tsbuildinfo
 .DS_Store
+内部开发测试文档.md
 data/
 certs/
 apps/server/keys/
@@ -24,3 +25,4 @@ docker-data/caddy/data/*
 !docker-data/caddy/data/.gitkeep
 docker-data/caddy/config/*
 !docker-data/caddy/config/.gitkeep
+apps/web/next-env.d.ts

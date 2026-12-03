@@ -51,6 +51,14 @@ import {
 const run = promisify(execFile);
 const ZERO_REVISION = "0".repeat(64);
 const EMPTY_GIT_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+export const LORE_REMOTE_BRANCH_LIST_ARGS = ["branch", "list", "--remote"];
+
+export function shouldPublishImportedBranchTip(
+  branchName: string,
+  temporaryBranches: ReadonlySet<string>,
+): boolean {
+  return !temporaryBranches.has(branchName);
+}
 
 export function shouldRefreshImportCredential(
   issuedAt: number,
@@ -1602,6 +1610,14 @@ export class RepositoryImportService {
     ];
     for (const branch of ordered) await importBranch(branch);
     for (const [sourceBranch, tip] of branchTips) {
+      if (
+        !shouldPublishImportedBranchTip(
+          sourceBranch,
+          temporaryLoreBranches,
+        )
+      ) {
+        continue;
+      }
       await this.ensureImportedBranchTip(
         job.id,
         workspace,
@@ -1682,7 +1698,7 @@ export class RepositoryImportService {
       await this.command(
         jobId,
         this.config.loreCliPath,
-        ["branch", "list"],
+        LORE_REMOTE_BRANCH_LIST_ARGS,
         loreCommandOptions(workspace, identityToken, accessToken, signal),
       )
     ).stdout;
@@ -1993,7 +2009,7 @@ export class RepositoryImportService {
       await this.command(
         jobId,
         this.config.loreCliPath,
-        ["branch", "list"],
+        LORE_REMOTE_BRANCH_LIST_ARGS,
         loreCommandOptions(workspace, identityToken, accessToken, signal),
       )
     ).stdout;

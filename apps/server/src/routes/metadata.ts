@@ -63,7 +63,7 @@ function readLoreVersion(cliPath: string): Promise<string> {
 }
 
 function fallbackLoreVersion(): string {
-  return process.env.LORE_VERSION ?? "0.14.0";
+  return process.env.LORE_VERSION ?? "0.15.0";
 }
 
 function openApiDocument(config: AppConfig): Record<string, unknown> {

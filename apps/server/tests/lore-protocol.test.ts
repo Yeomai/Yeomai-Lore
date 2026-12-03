@@ -10,5 +10,15 @@ describe("vendored Lore protocol", () => {
     expect(
       loreProto.lore.user.v1.RepositoryRegistryService,
     ).toBeTypeOf("function");
+    expect(
+      loreProto.lore.repository.v1.RepositoryService.service.RepositoryRename,
+    ).toBeDefined();
+    expect(
+      loreProto.lore.repository.v1.RepositoryService.service.ScopeCreate,
+    ).toBeDefined();
+    expect(
+      loreProto.lore.user.v1.RepositoryRegistryService.service.RepositoryRename,
+    ).toBeDefined();
+    expect(loreProto.lore.model.v1.Scope).toBeTypeOf("object");
   });
 });

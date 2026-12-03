@@ -201,7 +201,7 @@ export function SetupForm({ defaults }: { defaults: SetupDefaults }) {
               onChange={(event) => setPublicAddress(event.currentTarget.value)}
               placeholder={
                 deploymentMode === "ip"
-                  ? "118.89.28.163:3000"
+                  ? "203.0.113.10:3000"
                   : "lore.example.com:3000"
               }
               aria-invalid={!derivedAddresses || !addressMatchesMode || undefined}

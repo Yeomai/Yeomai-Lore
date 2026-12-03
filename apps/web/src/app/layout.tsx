@@ -8,7 +8,6 @@ import { AutoCloseDropdowns } from "../components/AutoCloseDropdowns";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { UserMenu } from "../components/UserMenu";
 import { LoginNavLink } from "../components/LoginNavLink";
-import versionInfo from "../../version.json";
 import "./globals.css";
 import "./scrollbars.css";
 
@@ -38,7 +37,7 @@ export default async function RootLayout({
     "/api/v1/meta",
   ).catch(() => ({
     siteName: "Yeomai Lore",
-    loreVersion: process.env.LORE_VERSION ?? "0.14.0",
+    loreVersion: process.env.LORE_VERSION ?? "0.15.0",
   }));
   const { locale, messages } = await getI18n();
   return (
@@ -73,12 +72,6 @@ export default async function RootLayout({
               </span>
             </div>
             <nav>
-              <span className="internal-version">
-                {messages.layout.internalVersion
-                  .replace("{version}", versionInfo.version)
-                  .replace("{build}", String(versionInfo.internalBuild))
-                  .replace("{time}", versionInfo.builtAt)}
-              </span>
               {user ? (
                 <>
                   <Link href="/dashboard">{messages.common.repositories}</Link>

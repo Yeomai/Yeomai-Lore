@@ -254,7 +254,7 @@ compaction_delay = 86400000
     const db = createDatabase(path.join(directory, "portal.sqlite"));
     const config = loadConfig({
       NODE_ENV: "test",
-      APP_PUBLIC_URL: "https://118.89.28.163:3000",
+      APP_PUBLIC_URL: "https://203.0.113.10:3000",
       API_INTERNAL_URL: "http://localhost:4000",
       OIDC_KEY_DIR: path.join(directory, "keys"),
       LORE_RUNTIME_CONFIG_PATH: path.join(directory, "config", "local.toml"),
@@ -301,7 +301,7 @@ compaction_delay = 86400000
         url: "/api/v1/setup",
         payload: {
           siteName: "IP Lore",
-          publicAddress: "https://118.89.28.163:3000",
+          publicAddress: "https://203.0.113.10:3000",
           username: "admin",
           email: "admin@example.com",
           password: "123456",
@@ -313,8 +313,8 @@ compaction_delay = 86400000
       const certificate = new X509Certificate(
         readFileSync(certificatePath),
       );
-      expect(certificate.checkIP("118.89.28.163")).toBe(
-        "118.89.28.163",
+      expect(certificate.checkIP("203.0.113.10")).toBe(
+        "203.0.113.10",
       );
       expect(readFileSync(privateKeyPath, "utf8")).toContain(
         "BEGIN PRIVATE KEY",
@@ -331,7 +331,7 @@ describe("Lore setup addresses", () => {
   it("classifies the active deployment mode", () => {
     expect(deploymentModeForAddress("http://localhost:3000")).toBe("local");
     expect(deploymentModeForAddress("http://127.0.0.1:3000")).toBe("local");
-    expect(deploymentModeForAddress("https://118.89.28.163:3000")).toBe("ip");
+    expect(deploymentModeForAddress("https://203.0.113.10:3000")).toBe("ip");
     expect(deploymentModeForAddress("https://10.1.0.8:3000")).toBe("ip");
     expect(deploymentModeForAddress("https://lore.example.com:3000")).toBe(
       "domain",
@@ -354,7 +354,7 @@ describe("Lore setup addresses", () => {
     expect(isLocalOrCommonLanHost("8.8.8.8")).toBe(false);
     expect(loreCertificateRequired("lore://lore.example.com:41337")).toBe(true);
     expect(loreCertificateRequired("lore://192.168.1.20:41337")).toBe(false);
-    expect(loreCertificateRequired("lores://118.89.28.163:3000")).toBe(false);
+    expect(loreCertificateRequired("lores://203.0.113.10:3000")).toBe(false);
   });
 
   it("normalizes HTTPS Lore addresses to lores URLs", () => {

@@ -2,7 +2,7 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
-VERSION="${LORE_VERSION:-0.14.0}"
+VERSION="${LORE_VERSION:-0.15.0}"
 INSTALL_DIR="${LORE_INSTALL_DIR:-$ROOT/data/local/bin}"
 REPO="${LORE_REPO:-EpicGames/lore}"
 BINARIES="${LORE_INSTALL_BINARIES:-lore loreserver}"

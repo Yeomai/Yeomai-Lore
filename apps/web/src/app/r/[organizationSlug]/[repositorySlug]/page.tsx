@@ -21,6 +21,7 @@ import { BrowserTime } from "../../../../components/BrowserTime";
 import { formatLoreAddress } from "../../../../lib/lore-url";
 import { ClearFileSelectionOnReload } from "../../../../components/ClearFileSelectionOnReload";
 import { CommitChangedFiles } from "../../../../components/CommitChangedFiles";
+import { BranchGraph } from "../../../../components/BranchGraph";
 import { RepositoryFileSearch } from "../../../../components/RepositoryFileSearch";
 import {
   isMarkdownPath,
@@ -325,11 +326,23 @@ export default async function RepositoryPage({
               </div>
             </details>
             <div className="repo-ref-counts">
-              <span className="repo-ref-count">
-                <BranchIcon />
-                <strong>{branches.length}</strong>
-                <span>{branches.length === 1 ? m.branch : m.branches}</span>
-              </span>
+              <BranchGraph
+                basePath={basePath}
+                branches={branches}
+                currentBranch={selectedBranch}
+                locale={locale}
+                labels={{
+                  title: m.branchGraph,
+                  trigger: branches.length === 1 ? m.branch : m.branches,
+                  close: messages.common.close,
+                  loading: m.branchGraphLoading,
+                  empty: m.branchGraphEmpty,
+                  failed: m.branchGraphFailed,
+                  zoomIn: m.zoomIn,
+                  zoomOut: m.zoomOut,
+                  fit: m.fitGraph,
+                }}
+              />
               <Link
                 className="repo-ref-count repo-ref-count-link"
                 href={`${pagePath}?${new URLSearchParams({

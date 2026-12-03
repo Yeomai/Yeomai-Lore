@@ -141,7 +141,7 @@ The default addresses are `http://localhost:3000` for Web management and
 port. Production `lores://` addresses require a matching certificate and private
 key. Logs are under `data/local/logs/`.
 
-The project pins Lore `0.14.0`. Its wrapper downloads release binaries rather than committing platform-specific executables:
+The project pins Lore `0.15.0`. Its wrapper downloads release binaries rather than committing platform-specific executables:
 
 ```bash
 ./scripts/lore --version
@@ -280,7 +280,7 @@ docker compose build
 docker compose up -d
 ```
 
-Portal Web, API, and Lore Server are packaged in one `yeomai-lore-web` image. The Lore Server binary is extracted directly from the official `ghcr.io/epicgames/lore/loreserver:0.14.0` image during the build. SQLite is intended for the single-node portal; a future multi-node deployment should use a network database instead.
+Portal Web, API, and Lore Server are packaged in one `yeomai-lore-web` image. The Lore Server binary is extracted directly from the official `ghcr.io/epicgames/lore/loreserver:0.15.0` image during the build. SQLite is intended for the single-node portal; a future multi-node deployment should use a network database instead.
 
 The application version and bundled Lore version are declared in
 `apps/web/version.json`. Release synchronization is documented in
@@ -380,7 +380,7 @@ equivalent `docker run -v` arguments.
 
 ## Current boundaries
 
-- Lore is pre-1.0. Pin `0.14.0`; upgrade only after running the protocol and authentication regression suites.
+- Lore is pre-1.0. Pin `0.15.0`; upgrade only after running the protocol and authentication regression suites.
 - The native local profile is single-node and uses local Lore storage. It is not highly available.
 - SMTP is configured under Administration → SMTP email. Its password is encrypted in SQLite. Without SMTP, invite and password-reset links are written to API logs for local testing.
 - `ThinClient.ContentDiff` is not implemented in the pinned server. Portal computes bounded text diffs from Lore blobs in the API; binary and files larger than 2 MiB do not receive text rendering.
@@ -397,8 +397,8 @@ The implementation has been checked with:
 - `pnpm test`
 - `pnpm test:gateway`
 - `pnpm --filter @lore-portal/web build`
-- Official Lore CLI `0.14.0` device login, repository clone, stage, commit, and push
-- Portal branch, revision, tree, blob, and text-diff queries against Lore `0.14.0`
+- Official Lore CLI `0.15.0` device login, repository clone, stage, commit, and push
+- Portal branch, revision, tree, blob, and text-diff queries against Lore `0.15.0`
 - Cross-user ACL check: no access before a grant, read-only repository visibility after a grant
 
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the phased plan and remaining work.

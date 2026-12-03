@@ -10,7 +10,7 @@ const en = {
   common: {
     signIn: "Sign in",
     signOut: "Sign out",
-    versionUpdate: "Version updates",
+    aboutVersion: "About v{version}",
     feedback: "Feedback",
     repositories: "Repositories",
     apiTokens: "API tokens",
@@ -42,7 +42,6 @@ const en = {
     description:
       "An easy-to-deploy self-hosted Lore service, developed using Epic's official open-source Lore version control.",
     supportedLoreVersion: "Latest supported Lore version",
-    internalVersion: "v{version} build {build}, updated {time}",
   },
   setup: {
     title: "Setup guide",
@@ -246,6 +245,13 @@ const en = {
     cloneCommand: "Clone command",
     revisions: "Revisions",
     commitGraph: "Commit graph",
+    branchGraph: "Branch graph",
+    branchGraphLoading: "Loading branch graph…",
+    branchGraphEmpty: "This repository has no revisions to display.",
+    branchGraphFailed: "Could not load the branch graph.",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fitGraph: "Fit graph",
     commitHistory: "Commit history",
     commitMessage: "Commit message",
     commitUser: "Committed by",
@@ -843,7 +849,7 @@ const zhCN: Messages = {
   common: {
     signIn: "登录",
     signOut: "退出登录",
-    versionUpdate: "版本更新",
+    aboutVersion: "关于 v{version}",
     feedback: "反馈建议",
     repositories: "仓库",
     apiTokens: "API 令牌",
@@ -875,7 +881,6 @@ const zhCN: Messages = {
     description:
       "一款极易搭建的自托管 Lore 服务，本项目基于 Epic 官方开源 Lore 版本控制进行开发",
     supportedLoreVersion: "当前支持的最新 Lore 版本",
-    internalVersion: "v{version} build {build} {time}更新",
   },
   setup: {
     title: "安装引导",
@@ -1068,6 +1073,13 @@ const zhCN: Messages = {
     cloneCommand: "克隆命令",
     revisions: "提交记录",
     commitGraph: "提交图",
+    branchGraph: "分支图",
+    branchGraphLoading: "正在加载分支图…",
+    branchGraphEmpty: "该仓库暂无可显示的 revision。",
+    branchGraphFailed: "分支图加载失败。",
+    zoomIn: "放大",
+    zoomOut: "缩小",
+    fitGraph: "适应画布",
     commitHistory: "提交记录",
     commitMessage: "提交信息",
     commitUser: "提交用户",

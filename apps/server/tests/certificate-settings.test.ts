@@ -152,11 +152,11 @@ describe("certificate administration", () => {
         privateKey.trim(),
       );
 
-      config.lorePublicUrl = "lores://118.89.28.163:3000";
+      config.lorePublicUrl = "lores://203.0.113.10:3000";
       await setSystemSetting(
         db,
         "lore_public_url",
-        "lores://118.89.28.163:3000",
+        "lores://203.0.113.10:3000",
       );
       const issued = await app.inject({
         method: "POST",
@@ -167,15 +167,15 @@ describe("certificate administration", () => {
       expect(issued.statusCode).toBe(200);
       expect(issued.json()).toMatchObject({
         ok: true,
-        ipAddresses: ["118.89.28.163", "10.1.0.8"],
-        siteIpAddress: "118.89.28.163",
+        ipAddresses: ["203.0.113.10", "10.1.0.8"],
+        siteIpAddress: "203.0.113.10",
         additionalIpAddresses: ["10.1.0.8"],
       });
       const ipCertificate = new X509Certificate(
         readFileSync(storedCertificatePath),
       );
-      expect(ipCertificate.checkIP("118.89.28.163")).toBe(
-        "118.89.28.163",
+      expect(ipCertificate.checkIP("203.0.113.10")).toBe(
+        "203.0.113.10",
       );
       expect(ipCertificate.checkIP("10.1.0.8")).toBe("10.1.0.8");
       expect(issued.body).not.toContain("BEGIN PRIVATE KEY");

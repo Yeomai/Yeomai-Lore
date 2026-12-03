@@ -130,7 +130,7 @@ Windows 用户可以双击 `start.bat` 启动项目，双击 `stop.bat` 停止�
 `lore://localhost:3000`。两者共用主机名和端口；生产环境使用 `lores://`
 时需要填写匹配的公钥证书和私钥。日志位于 `data/local/logs/`。
 
-项目固定使用 Lore `0.14.0`。包装脚本会下载发布版可执行文件，而不是将平台相关二进制提交到仓库：
+项目固定使用 Lore `0.15.0`。包装脚本会下载发布版可执行文件，而不是将平台相关二进制提交到仓库：
 
 ```bash
 ./scripts/lore --version
@@ -244,7 +244,7 @@ docker compose build
 docker compose up -d
 ```
 
-门户 Web、API 和 Lore Server 打包在 `yeomai-lore-web` 单一应用镜像中；Lore Server 二进制在构建时直接从官方 `ghcr.io/epicgames/lore/loreserver:0.14.0` 镜像提取。SQLite 面向单节点门户；未来多节点部署应改用网络数据库。
+门户 Web、API 和 Lore Server 打包在 `yeomai-lore-web` 单一应用镜像中；Lore Server 二进制在构建时直接从官方 `ghcr.io/epicgames/lore/loreserver:0.15.0` 镜像提取。SQLite 面向单节点门户；未来多节点部署应改用网络数据库。
 
 应用版本和内置 Lore 版本统一声明在 `apps/web/version.json`，发布同步流程见
 [docs/RELEASING.md](docs/RELEASING.md)。镜像内包含
@@ -324,7 +324,7 @@ pnpm run run:docker
 
 ## 当前边界
 
-- Lore 尚未达到 1.0。项目固定使用 `0.14.0`；升级前必须运行协议和认证回归测试。
+- Lore 尚未达到 1.0。项目固定使用 `0.15.0`；升级前必须运行协议和认证回归测试。
 - 原生本地配置为单节点模式并使用本地 Lore 存储，不具备高可用能力。
 - 可以在安装引导中配置 SMTP，密码会加密后保存到 SQLite。未配置 SMTP 时，邀请和密码重置链接会写入 API 日志，仅适合本地测试。
 - 固定版本的 Lore Server 尚未实现 `ThinClient.ContentDiff`。门户在 API 中基于 Lore Blob 计算有大小限制的文本差异；二进制文件和大于 2 MiB 的文件不会生成文本差异。
@@ -339,8 +339,8 @@ pnpm run run:docker
 - `pnpm test`
 - `pnpm test:gateway`
 - `pnpm --filter @lore-portal/web build`
-- 官方 Lore CLI `0.14.0` 的设备登录、仓库克隆、暂存、提交和推送
-- 门户针对 Lore `0.14.0` 的分支、修订、文件树、Blob 和文本差异查询
+- 官方 Lore CLI `0.15.0` 的设备登录、仓库克隆、暂存、提交和推送
+- 门户针对 Lore `0.15.0` 的分支、修订、文件树、Blob 和文本差异查询
 - 跨用户 ACL 检查：授权前不可访问，授权后仓库只读可见
 
 分阶段计划和待完成工作请参阅 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)。

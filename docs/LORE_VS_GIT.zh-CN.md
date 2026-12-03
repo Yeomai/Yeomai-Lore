@@ -1,6 +1,6 @@
 # Lore 与 Git 命令对照
 
-本文以 **Lore 0.14.0** 和官方 0.14.0 文档为准，按功能对 Lore 与 Git 的常用命令进行对照。
+本文以 **Lore 0.15.0** 和官方 0.15.0 文档为准，按功能对 Lore 与 Git 的常用命令进行对照。
 
 ## 总体结论
 
@@ -47,9 +47,9 @@ Lore 的主要差异是：
 | 二分查找 | `git bisect` | `lore revision bisect` | 类似，但 Lore 使用非交互方式，要求指定已知正常修订和已知异常修订。 |
 | 恢复当前修订为 latest | 没有完全对应的命令 | `lore revision restore` | 不要将其理解为 `git restore`，它操作的是修订与分支 latest。 |
 | 元数据 | `git notes`、`git config`、`git tag` | `repository/branch/revision/file metadata` | Lore 原生支持仓库、分支、修订和文件四级键值元数据。 |
-| 版本标签 | `git tag` | Lore 0.14.0 没有版本 tag 命令 | 元数据不能直接视为 Git tag；`file dependency --tag` 也不是版本标签。 |
-| 临时保存工作 | `git stash` | Lore 0.14.0 没有 stash 命令 | 需要提交到分支，或使用独立的工作实例。 |
-| 变基 | `git rebase` | Lore 0.14.0 没有公开 rebase 命令 | 可以通过 cherry-pick 等操作重组修订，但这不属于 rebase。 |
+| 版本标签 | `git tag` | Lore 0.15.0 没有版本 tag 命令 | 元数据不能直接视为 Git tag；`file dependency --tag` 也不是版本标签。 |
+| 临时保存工作 | `git stash` | Lore 0.15.0 没有 stash 命令 | 需要提交到分支，或使用独立的工作实例。 |
+| 变基 | `git rebase` | Lore 0.15.0 没有公开 rebase 命令 | 可以通过 cherry-pick 等操作重组修订，但这不属于 rebase。 |
 | 子模块 | `git submodule`、`git subtree` | `lore link` | 只是近似能力。Lore link 引用另一个仓库的指定子树和修订，并随父修订提交。 |
 | 本地叠加内容 | Git 没有完全对应的机制 | `lore layer` | 只存在于当前机器，不写入任何修订；两台机器上的同一修订可以有不同的 layer。 |
 | 多工作区 | `git worktree` | `shared-store` 配合多次 `lore clone` | 更接近多个平等的实例共享一套底层存储，不像 Git 那样区分主仓库和附属 worktree。 |
@@ -71,7 +71,7 @@ Lore 的主要差异是：
 5. `lore sync` 才是 Git `pull` 的总对应物。Lore 没有独立的 `fetch` 和 `pull` 命令。
 6. `lore revision restore` 不是 `git restore`。
 7. Lore 分支名称之外还有稳定的分支 ID，因此界面中显示 UUID 属于 Lore 自身模型的一部分。
-8. Lore 0.14.0 没有 `tag`、`stash`、`rebase`、`pull`、`fetch`、`remote` 这些 Git 同名顶层命令。
+8. Lore 0.15.0 没有 `tag`、`stash`、`rebase`、`pull`、`fetch`、`remote` 这些 Git 同名顶层命令。
 
 ## Lore 的差异化能力
 
@@ -89,8 +89,8 @@ Lore 的主要差异是：
 
 ## 官方依据
 
-- [Lore CLI 命令参考](https://github.com/EpicGames/lore/blob/v0.14.0/docs/reference/lore-cli-commands.md)
-- [Lore 与 Git 官方比较](https://github.com/EpicGames/lore/blob/v0.14.0/docs/explanation/system-design.md)
-- [Lore 术语表](https://github.com/EpicGames/lore/blob/v0.14.0/docs/glossary.md)
-- [Lore 快速入门](https://github.com/EpicGames/lore/blob/v0.14.0/docs/tutorials/quickstart.md)
+- [Lore CLI 命令参考](https://github.com/EpicGames/lore/blob/v0.15.0/docs/reference/lore-cli-commands.md)
+- [Lore 与 Git 官方比较](https://github.com/EpicGames/lore/blob/v0.15.0/docs/explanation/system-design.md)
+- [Lore 术语表](https://github.com/EpicGames/lore/blob/v0.15.0/docs/glossary.md)
+- [Lore 快速入门](https://github.com/EpicGames/lore/blob/v0.15.0/docs/tutorials/quickstart.md)
 

@@ -15,7 +15,7 @@ const envSchema = z.object({
   API_INTERNAL_URL: z.string().url().default("http://localhost:4000"),
   DATABASE_PATH: z.string().default("./data/local/portal.sqlite"),
   SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
-  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(86_400),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REPOSITORY_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce
     .number()

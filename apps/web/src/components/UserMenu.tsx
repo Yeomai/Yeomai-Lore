@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/client";
+import versionInfo from "../../version.json";
 
 export function UserMenu({
   displayName,
@@ -66,7 +67,10 @@ export function UserMenu({
           rel="noopener noreferrer"
           onClick={() => setOpen(false)}
         >
-          {messages.common.versionUpdate}
+          {messages.common.aboutVersion.replace(
+            "{version}",
+            versionInfo.version,
+          )}
         </a>
         <a
           className="user-menu-feedback"

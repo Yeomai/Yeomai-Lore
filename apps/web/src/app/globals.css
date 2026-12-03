@@ -123,13 +123,6 @@ pre {
   font-size: 14px;
 }
 
-.internal-version {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
 .inline-form {
   display: inline;
   margin: 0;
@@ -379,6 +372,10 @@ html[data-theme="dark"] .user-menu-trigger img {
 
 .user-menu-version {
   border-radius: 0;
+}
+
+.user-menu-feedback + .user-menu-feedback {
+  border-top: 0;
 }
 
 .user-menu-feedback:hover,
@@ -2620,6 +2617,236 @@ tr:last-child td {
   color: inherit;
 }
 
+.branch-graph-trigger {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.branch-graph-trigger[aria-haspopup="dialog"] {
+  font-weight: inherit;
+}
+
+.branch-graph-dialog {
+  width: min(1380px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 48px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(15, 24, 34, 0.3);
+}
+
+.branch-graph-dialog::backdrop {
+  background: rgba(6, 12, 19, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.branch-graph-dialog-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.branch-graph-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.branch-graph-dialog-heading h2 {
+  margin: 3px 0 0;
+  font-size: 22px;
+}
+
+.branch-graph-dialog-body {
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.branch-graph-message {
+  place-self: center;
+  color: var(--muted);
+}
+
+.branch-graph-canvas {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #1a1a1a;
+}
+
+.branch-graph-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: rgba(255, 255, 255, 0.045);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.branch-graph-svg:active {
+  cursor: grabbing;
+}
+
+.branch-graph-grid {
+  fill: url(#branch-graph-grid);
+}
+
+.branch-graph-edge {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.branch-graph-date-grid line {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 4 7;
+}
+
+.branch-graph-date-axis > rect {
+  fill: #242424;
+}
+
+.branch-graph-date-axis line {
+  stroke: #151515;
+  stroke-width: 2;
+}
+
+.branch-graph-date-axis g > rect {
+  fill: #242424;
+}
+
+.branch-graph-date-axis text {
+  fill: #c0c0c0;
+  font-size: 12px;
+}
+
+.branch-graph-label rect {
+  fill: #2f944c;
+}
+
+.branch-graph-label text {
+  fill: #f5f6f3;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.branch-graph-label-line {
+  fill: none;
+  stroke: #2f944c;
+  stroke-width: 2;
+}
+
+.branch-graph-label-check {
+  fill: none;
+  stroke: #f5f6f3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.branch-graph-label.is-current rect {
+  fill: #b49a3b;
+}
+
+.branch-graph-label.is-current text,
+.branch-graph-label.is-current .branch-graph-label-check {
+  fill: #181a1d;
+  stroke: #181a1d;
+}
+
+.branch-graph-label.is-current .branch-graph-label-line {
+  stroke: #b49a3b;
+}
+
+.branch-graph-node circle {
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-width: 2;
+}
+
+.branch-graph-node text {
+  fill: #f3f7f1;
+  font-size: 11px;
+  font-weight: 900;
+  text-anchor: middle;
+}
+
+.branch-graph-node-mixed {
+  fill: #171a1e;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 2;
+}
+
+.branch-graph-node-mixed line {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+
+.branch-graph-node .branch-graph-event-node {
+  fill: #171a1e;
+}
+
+.branch-graph-node .branch-graph-node-icon {
+  fill: #f4f5f6;
+}
+
+.branch-graph-node .branch-graph-current-dot {
+  fill: #8bc24a;
+  stroke: #151a20;
+  stroke-width: 2;
+}
+
+.branch-graph-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(23, 28, 34, 0.92);
+}
+
+.branch-graph-controls button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #d8dee5;
+  cursor: pointer;
+  font-size: 19px;
+}
+
+.branch-graph-controls button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.branch-graph-controls svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .repo-ref-icon {
   width: 18px;
   height: 18px;
@@ -4399,11 +4626,6 @@ pre {
     flex: 1 1 100%;
     justify-content: flex-start;
     gap: 10px 14px;
-  }
-
-  .internal-version {
-    flex: 1 1 100%;
-    white-space: normal;
   }
 
   .topbar nav a:nth-child(2) {

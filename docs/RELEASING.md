@@ -5,8 +5,8 @@ The application and bundled Lore versions are declared in
 
 ```json
 {
-  "version": "1.1.7",
-  "loreVersion": "0.14.0",
+  "version": "1.1.8",
+  "loreVersion": "0.15.0",
   "internalBuild": 18,
   "builtAt": "2026-11-18 13:09"
 }
@@ -25,7 +25,7 @@ This file is the version source of truth. The sync command updates:
 ## Set a release version
 
 ```bash
-pnpm version:set 1.1.7
+pnpm version:set 1.1.8
 ```
 
 When upgrading the bundled official Lore version, provide it as the second
@@ -47,8 +47,8 @@ pnpm version:check
 
 `version:check` fails when package manifests, runtime environment files,
 Docker configuration, or documentation drift from `apps/web/version.json`.
-The Web `prebuild` command increments `internalBuild` and synchronizes the same
-files before building.
+Building the Web or Docker image does not modify version metadata; use the
+version commands explicitly when releasing.
 
 ## Container output
 
@@ -72,7 +72,7 @@ ghcr.io/<github-owner>/yeomai-lore-web:<tag>
 ```
 
 For this repository, the default branch publishes
-`ghcr.io/yeomai/yeomai-lore-web:1.1.7`. The built-in `GITHUB_TOKEN` handles
+`ghcr.io/yeomai/yeomai-lore-web:1.1.8`. The built-in `GITHUB_TOKEN` handles
 authentication; no registry secret needs to be added. If the workflow receives
 a package-permission error, check **Settings → Actions → General → Workflow
 permissions** and allow read and write access.
@@ -84,5 +84,5 @@ can keep the package private and authenticate with a personal access token
 that has `read:packages`.
 
 ```bash
-docker pull ghcr.io/yeomai/yeomai-lore-web:1.1.7
+docker pull ghcr.io/yeomai/yeomai-lore-web:1.1.8
 ```

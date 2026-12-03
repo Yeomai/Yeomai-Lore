@@ -11,15 +11,34 @@ import { seedInitialAdmin } from "../src/db/seed.ts";
 import {
   isMetadataOnlyGitCommit,
   isPrivateAddress,
+  LORE_REMOTE_BRANCH_LIST_ARGS,
   loreBranchSwitchArgs,
   loreCommandEnvironment,
   parseGitNameStatus,
   RepositoryImportService,
+  shouldPublishImportedBranchTip,
   shouldRefreshImportCredential,
   tarExtractionInvocation,
 } from "../src/imports/service.ts";
 
 describe("Git import support", () => {
+  it("lists remote branches when preparing Lore import branches", () => {
+    expect(LORE_REMOTE_BRANCH_LIST_ARGS).toEqual([
+      "branch",
+      "list",
+      "--remote",
+    ]);
+  });
+
+  it("does not publish temporary branches created for merge parents", () => {
+    const temporary = new Set(["git-import-762941318ee1"]);
+
+    expect(shouldPublishImportedBranchTip("main", temporary)).toBe(true);
+    expect(
+      shouldPublishImportedBranchTip("git-import-762941318ee1", temporary),
+    ).toBe(false);
+  });
+
   it("rejects private and link-local network addresses", () => {
     expect(isPrivateAddress("127.0.0.1")).toBe(true);
     expect(isPrivateAddress("10.1.2.3")).toBe(true);

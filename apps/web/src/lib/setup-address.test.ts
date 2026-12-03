@@ -12,7 +12,7 @@ describe("setup addresses", () => {
     expect(classifySetupAddress("localhost:3000")).toBe("local");
     expect(classifySetupAddress("http://127.0.0.1:3000")).toBe("local");
     expect(classifySetupAddress("192.168.1.20:3000")).toBe("ip");
-    expect(classifySetupAddress("118.89.28.163:3000")).toBe("ip");
+    expect(classifySetupAddress("203.0.113.10:3000")).toBe("ip");
     expect(classifySetupAddress("[::1]:3000")).toBe("local");
     expect(classifySetupAddress("lore.example.com:3000")).toBe("domain");
   });
@@ -30,7 +30,7 @@ describe("setup addresses", () => {
     expect(needsLoreCertificate("lore://lore.example.com:41337")).toBe(true);
     expect(needsLoreCertificate("lores://localhost:41337")).toBe(false);
     expect(needsLoreCertificate("lores://192.168.1.20:41337")).toBe(false);
-    expect(needsLoreCertificate("lores://118.89.28.163:3000")).toBe(false);
+    expect(needsLoreCertificate("lores://203.0.113.10:3000")).toBe(false);
     expect(needsLoreCertificate("lores://lore.example.com:41337")).toBe(true);
     expect(needsLoreCertificate("grpcs://lore.example.com")).toBe(true);
     expect(needsLoreCertificate("https://lore.example.com")).toBe(true);
