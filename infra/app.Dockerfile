@@ -36,6 +36,7 @@ RUN pnpm install --frozen-lockfile --filter @lore-portal/server...
 
 COPY packages packages
 COPY apps/server apps/server
+COPY apps/web/version.json apps/web/version.json
 RUN pnpm --filter @lore-portal/server build \
     && pnpm --filter @lore-portal/server deploy --prod --legacy /app-runtime \
     && rm -rf /app-runtime/src /app-runtime/tests \
