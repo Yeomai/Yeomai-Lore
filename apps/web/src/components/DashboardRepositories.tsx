@@ -5,10 +5,12 @@ import Link from "next/link";
 import type { RepositoryRecord } from "@lore-portal/shared";
 import type { Messages } from "../i18n/messages";
 import { repositoryLabel } from "../lib/repository-label";
+import { RepositoryActions } from "./RepositoryActions";
 import { BrowserTime } from "./BrowserTime";
 import { CreateRepositoryCard } from "./CreateRepositoryCard";
 
 export interface DashboardRepository extends RepositoryRecord {
+  canDelete: boolean;
   sizeBytes: number | null;
   lastCommitAt: number | null;
 }
@@ -142,24 +144,27 @@ function RepositoryCard({
   messages: Messages;
 }) {
   return (
-    <Link
-      className="repo-card"
-      href={`/r/${repository.organizationSlug}/${repository.slug}`}
-    >
-      <RepositoryTitle repository={repository} userId={userId} />
-      <p aria-hidden={!repository.description}>
-        {repository.description || "\u00A0"}
-      </p>
-      <RepositoryCardSummary
-        repository={repository}
-        locale={locale}
-        messages={messages}
-      />
-      <div className="repo-meta">
-        <span>{repository.defaultBranchName}</span>
-        <span>{messages.status[repository.status]}</span>
-      </div>
-    </Link>
+    <div className="repo-card repo-entry">
+      <Link
+        className="repo-card-link"
+        href={`/r/${repository.organizationSlug}/${repository.slug}`}
+      >
+        <RepositoryTitle repository={repository} userId={userId} />
+        <p aria-hidden={!repository.description}>
+          {repository.description || "\u00A0"}
+        </p>
+        <RepositoryCardSummary
+          repository={repository}
+          locale={locale}
+          messages={messages}
+        />
+        <div className="repo-meta">
+          <span>{repository.defaultBranchName}</span>
+          <span>{messages.status[repository.status]}</span>
+        </div>
+      </Link>
+      {repository.canDelete && <RepositoryActions repository={repository} />}
+    </div>
   );
 }
 

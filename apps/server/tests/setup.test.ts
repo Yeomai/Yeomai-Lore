@@ -1,3 +1,4 @@
+import portal from "../../web/version.json" with { type: "json" };
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import {
@@ -144,6 +145,7 @@ describe("first-run setup", () => {
         url: "/api/v1/meta",
       });
       expect(meta.json()).toMatchObject({
+        portalVersion: portal.version,
         siteName: "Studio Lore",
         userRegistrationEnabled: false,
       });

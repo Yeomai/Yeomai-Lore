@@ -121,6 +121,13 @@ describe("OAuth identity management", () => {
         },
       });
       expect(firstTokens.statusCode).toBe(200);
+      expect(firstTokens.json().expires_in).toBe(3_600);
+      expect(firstTokens.json().refresh_token_expires_in).toBeGreaterThan(
+        90 * 24 * 60 * 60 - 5,
+      );
+      expect(firstTokens.json().refresh_token_expires_in).toBeLessThanOrEqual(
+        90 * 24 * 60 * 60,
+      );
       await expect(
         oauth.verifyBearerUser(
           `Bearer ${firstTokens.json().access_token}`,
@@ -133,6 +140,7 @@ describe("OAuth identity management", () => {
         headers,
       });
       expect(listed.statusCode).toBe(200);
+      expect(listed.json().repositoryTokenTtlSeconds).toBe(600);
       expect(listed.json().identities).toHaveLength(1);
       expect(listed.json().identities[0]).toMatchObject({
         clientId: "lore-cli",
@@ -219,6 +227,10 @@ describe("OAuth identity management", () => {
         },
       });
       expect(refreshedTokens.statusCode).toBe(200);
+      expect(refreshedTokens.json().expires_in).toBe(3_600);
+      expect(refreshedTokens.json().refresh_token_expires_in).toBeLessThanOrEqual(
+        firstTokens.json().refresh_token_expires_in,
+      );
       const refreshedList = await app.inject({
         method: "GET",
         url: "/api/v1/auth/oauth-identities",

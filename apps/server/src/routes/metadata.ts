@@ -37,6 +37,7 @@ export const registerMetadataRoutes: FastifyPluginAsync = async (app) => {
       loreVersion: await readLoreVersion(app.services.config.loreCliPath),
       portalVersion: app.services.config.portalVersion,
       apiVersion: "v1",
+      registrationEmailVerificationRequired: Boolean(app.services.config.smtpUrl),
       userRegistrationEnabled: await isUserRegistrationEnabled(app.services.db),
       userInvitationsEnabled: await isUserInvitationsEnabled(app.services.db),
       loginAnnouncement: await readLoginAnnouncement(app.services.db),
@@ -63,7 +64,7 @@ function readLoreVersion(cliPath: string): Promise<string> {
 }
 
 function fallbackLoreVersion(): string {
-  return process.env.LORE_VERSION ?? "0.15.0";
+  return process.env.LORE_VERSION ?? "0.16.0";
 }
 
 function openApiDocument(config: AppConfig): Record<string, unknown> {
@@ -86,6 +87,12 @@ function openApiDocument(config: AppConfig): Record<string, unknown> {
       },
       "/api/v1/auth/session": {
         get: { summary: "Read the current browser session" },
+      },
+      "/api/v1/auth/register/code": {
+        post: { summary: "Send an email verification code for public registration" },
+      },
+      "/api/v1/auth/register": {
+        post: { summary: "Register with an email code when SMTP is enabled" },
       },
       "/api/v1/auth/login": {
         post: { summary: "Create a browser session" },
@@ -128,6 +135,9 @@ function openApiDocument(config: AppConfig): Record<string, unknown> {
       },
       "/api/v1/repository-imports/{id}/report": {
         get: { summary: "Download a Git import report" },
+      },
+      "/api/v1/repos/{id}/rename": {
+        post: { summary: "Rename a repository within its current namespace" },
       },
       "/api/v1/repos/{organizationSlug}/{repositorySlug}": {
         get: { summary: "Read repository metadata and effective permission" },

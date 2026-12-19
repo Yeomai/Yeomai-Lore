@@ -1561,6 +1561,69 @@ h3 {
     box-shadow 160ms ease;
 }
 
+.repo-card.repo-entry {
+  position: relative;
+  display: flex;
+  padding: 0;
+}
+
+.repo-card-link {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 22px 46px;
+  border-radius: inherit;
+}
+
+.repo-card-link:hover { color: inherit; }
+
+.repo-actions {
+  position: absolute;
+  bottom: 4px;
+  right: 10px;
+}
+
+.repo-more, .repo-action-list button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+.repo-more {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  color: var(--muted);
+}
+
+.repo-action-list {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  min-width: 120px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.repo-action-list button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.repo-action-list button:last-child { color: var(--red); }
+.repo-more:hover, .repo-more[aria-expanded="true"],
+.repo-action-list button:hover { background: var(--surface-2); }
+.repo-action-list button:last-child:hover { background: var(--red-soft); }
+.repo-action-list button:disabled { opacity: .5; cursor: default; }
+
 .repo-card:hover {
   transform: translateY(-3px);
   border-color: #b9b9af;
@@ -1999,6 +2062,25 @@ body.modal-open {
   background: white;
   color: var(--ink);
   border-radius: 7px;
+}
+
+.registration-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.registration-email label {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.registration-email .button {
+  flex: 0 1 auto;
+  min-height: 43px;
+  padding-inline: 12px;
+  font-size: 14px;
 }
 
 .auth-card {
@@ -2628,16 +2710,16 @@ tr:last-child td {
 }
 
 .branch-graph-dialog {
-  width: min(1380px, calc(100vw - 32px));
-  height: min(820px, calc(100dvh - 48px));
+  width: min(1680px, calc(100vw - 32px));
+  height: min(900px, calc(100dvh - 48px));
   max-width: none;
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
-  background: var(--surface);
-  color: var(--ink);
+  background: #1a1a1a;
+  color: #e0e0e0;
   box-shadow: 0 24px 80px rgba(15, 24, 34, 0.3);
 }
 
@@ -2658,7 +2740,8 @@ tr:last-child td {
   justify-content: space-between;
   gap: 20px;
   padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: #202020;
 }
 
 .branch-graph-dialog-heading h2 {
@@ -2666,10 +2749,346 @@ tr:last-child td {
   font-size: 22px;
 }
 
+.branch-graph-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-graph-toolbar-actions > button:not(.dialog-close) {
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #242424;
+  color: #e5e5e5;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.branch-graph-toolbar-actions > button:not(.dialog-close):hover {
+  background: #303030;
+}
+
+.branch-graph-toolbar-actions > button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
 .branch-graph-dialog-body {
+  position: relative;
   display: grid;
   min-height: 0;
   overflow: hidden;
+}
+
+.branch-graph-workbench {
+  display: grid;
+  min-height: 0;
+}
+
+.branch-explorer {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background: #202020;
+  color: #eef1f3;
+}
+
+.branch-explorer-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: #202020;
+}
+
+.branch-explorer-heading span {
+  color: #aeb7c0;
+  font-size: 12px;
+}
+
+.branch-explorer-tree,
+.branch-explorer-children {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.branch-explorer-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  padding-top: 4px;
+  padding-right: 8px;
+  padding-bottom: 4px;
+  border-radius: 5px;
+  color: #d9e0e6;
+  user-select: none;
+}
+
+.branch-explorer-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.branch-explorer-row.is-selected {
+  background: #168eea;
+  color: #fff;
+}
+
+.branch-explorer-twisty {
+  width: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.branch-explorer-twisty:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.branch-explorer-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.branch-explorer-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-explorer-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.branch-explorer-current {
+  flex-shrink: 0;
+  font-weight: 900;
+}
+
+.branch-explorer-busy {
+  flex-shrink: 0;
+  color: #9ecbff;
+}
+
+.branch-explorer-archived {
+  margin-top: 8px;
+  padding: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.branch-explorer-archived h3 {
+  margin: 0 0 6px;
+  color: #9e9e9e;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.branch-explorer-archived ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-explorer-archived li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #8c8c8c;
+  font-size: 12px;
+}
+
+.branch-explorer-archived li > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-explorer-archived button {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: transparent;
+  color: #bdbdbd;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.branch-explorer-archived button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.branch-explorer-resize {
+  position: relative;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.branch-explorer-resize:hover,
+.branch-explorer-resize:active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.branch-explorer-menu {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #242424;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.branch-explorer-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e5e5e5;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.branch-explorer-menu button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.branch-explorer-menu button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.branch-dialog-backdrop {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.branch-dialog-panel {
+  width: min(560px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  background: #202020;
+  color: #e9e9e9;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+.branch-dialog-panel header,
+.branch-dialog-panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.branch-dialog-panel header {
+  margin-bottom: 16px;
+}
+
+.branch-dialog-panel header button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 22px;
+}
+
+.branch-dialog-panel label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  color: #c7c7c7;
+  font-size: 12px;
+}
+
+.branch-dialog-panel input,
+.branch-dialog-panel select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  border-radius: 5px;
+  outline: none;
+  background: #181818;
+  color: #f0f0f0;
+  font: inherit;
+}
+
+.branch-dialog-panel input:focus,
+.branch-dialog-panel select:focus {
+  border-color: #168eea;
+}
+
+.branch-dialog-panel footer {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.branch-dialog-panel footer button {
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  background: #292929;
+  color: #e9e9e9;
+  cursor: pointer;
+}
+
+.branch-dialog-panel footer button.is-primary {
+  border-color: transparent;
+  background: #168eea;
+  color: #fff;
+}
+
+.branch-dialog-panel footer button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.branch-dialog-error {
+  margin: 4px 0 0;
+  color: #ff8d8d;
+  font-size: 12px;
 }
 
 .branch-graph-message {
@@ -2688,13 +3107,13 @@ tr:last-child td {
   display: block;
   width: 100%;
   height: 100%;
-  color: rgba(255, 255, 255, 0.045);
-  cursor: grab;
+  color: #1d1d1d;
+  cursor: default;
   touch-action: none;
   user-select: none;
 }
 
-.branch-graph-svg:active {
+.branch-graph-svg.is-dragging {
   cursor: grabbing;
 }
 
@@ -2702,11 +3121,41 @@ tr:last-child td {
   fill: url(#branch-graph-grid);
 }
 
+.branch-graph-svg pattern path {
+  stroke: #1d1d1d;
+  stroke-width: 1;
+}
+
 .branch-graph-edge {
   fill: none;
-  stroke-width: 2.5;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+@keyframes branch-graph-pulse {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 0 rgba(255, 255, 255, 0));
+  }
+  25%,
+  75% {
+    filter: brightness(1.68) drop-shadow(0 0 3px rgba(255, 255, 255, 0.64));
+  }
+  50% {
+    filter: brightness(1.11) drop-shadow(0 0 1px rgba(255, 255, 255, 0.22));
+  }
+}
+
+.branch-graph-edge.is-pulsing,
+.branch-graph-node[data-pulse],
+.branch-graph-label[data-pulse] {
+  animation: branch-graph-pulse 1400ms ease-in-out 1;
+}
+
+.branch-graph-node[data-hovered],
+.branch-graph-node[data-selected] {
+  filter: brightness(1.22) drop-shadow(0 0 3px rgba(255, 255, 255, 0.58));
 }
 
 .branch-graph-date-grid line {
@@ -2730,16 +3179,39 @@ tr:last-child td {
 .branch-graph-date-axis text {
   fill: #c0c0c0;
   font-size: 12px;
+  font-family: Roboto, sans-serif;
 }
 
 .branch-graph-label rect {
-  fill: #2f944c;
+  stroke: transparent;
+  stroke-width: 2px;
+}
+
+.branch-graph-label-layer {
+  shape-rendering: geometricPrecision;
+}
+
+.branch-graph-label {
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+.branch-graph-label:focus,
+.branch-graph-label:focus-visible {
+  outline: none;
+}
+
+.branch-graph-label:hover,
+.branch-graph-label.is-selected {
+  filter: brightness(1.22) drop-shadow(0 0 3px rgba(255, 255, 255, 0.58));
 }
 
 .branch-graph-label text {
-  fill: #f5f6f3;
+  fill: #fff;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 400;
+  font-family: Roboto, sans-serif;
+  text-rendering: geometricPrecision;
 }
 
 .branch-graph-label-line {
@@ -2748,63 +3220,124 @@ tr:last-child td {
   stroke-width: 2;
 }
 
-.branch-graph-label-check {
+.branch-graph-label-eye {
   fill: none;
-  stroke: #f5f6f3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.branch-graph-label.is-current rect {
-  fill: #b49a3b;
-}
-
-.branch-graph-label.is-current text,
-.branch-graph-label.is-current .branch-graph-label-check {
-  fill: #181a1d;
-  stroke: #181a1d;
-}
-
-.branch-graph-label.is-current .branch-graph-label-line {
-  stroke: #b49a3b;
+  stroke: #fff;
+  stroke-width: 0.971;
+  pointer-events: none;
 }
 
 .branch-graph-node circle {
-  stroke: rgba(255, 255, 255, 0.7);
-  stroke-width: 2;
+  stroke-width: 3;
 }
 
-.branch-graph-node text {
+.branch-graph-node-text {
   fill: #f3f7f1;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 12px;
+  font-weight: 400;
+  font-family: Roboto, sans-serif;
   text-anchor: middle;
-}
-
-.branch-graph-node-mixed {
-  fill: #171a1e;
-  stroke: rgba(255, 255, 255, 0.72);
-  stroke-width: 2;
-}
-
-.branch-graph-node-mixed line {
-  stroke: rgba(255, 255, 255, 0.14);
-  stroke-width: 1;
+  text-rendering: geometricPrecision;
+  pointer-events: none;
 }
 
 .branch-graph-node .branch-graph-event-node {
-  fill: #171a1e;
-}
-
-.branch-graph-node .branch-graph-node-icon {
-  fill: #f4f5f6;
+  fill: #1a1a1a;
 }
 
 .branch-graph-node .branch-graph-current-dot {
   fill: #8bc24a;
-  stroke: #151a20;
+  stroke: #1a1a1a;
   stroke-width: 2;
+  pointer-events: none;
+}
+
+.branch-graph-archive-icon {
+  color: #575757;
+}
+
+.branch-graph-archive-icon line {
+  stroke: #575757;
+  stroke-width: 1;
+}
+
+.branch-graph-archive-icon rect {
+  fill: #171717;
+  stroke: #575757;
+  stroke-width: 1;
+}
+
+.branch-graph-archive-icon > path {
+  fill: none;
+  stroke: #575757;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.2;
+}
+
+.branch-graph-archive-badge circle {
+  fill: #575757;
+}
+
+.branch-graph-archive-badge text {
+  fill: #bbb;
+  font-family: Roboto, sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.branch-graph-event-divider {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1px;
+  pointer-events: none;
+}
+
+.branch-graph-node-hit {
+  fill: transparent;
+  stroke: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.branch-graph-node-hit:focus-visible {
+  outline: none;
+}
+
+.branch-graph-node-details {
+  position: absolute;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  min-width: 240px;
+  max-width: min(420px, calc(100% - 24px));
+  height: auto;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(23, 28, 34, 0.94);
+  color: #eef1f3;
+  pointer-events: none;
+}
+
+.branch-graph-node-details > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.branch-graph-node-details span {
+  color: #aeb7c0;
+  font-size: 12px;
+}
+
+.branch-graph-node-details code {
+  color: #8bc24a;
+  font-size: 11px;
 }
 
 .branch-graph-controls {
@@ -2837,6 +3370,11 @@ tr:last-child td {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.branch-graph-controls button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 .branch-graph-controls svg {
   width: 16px;
   height: 16px;
@@ -2845,6 +3383,38 @@ tr:last-child td {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
+}
+
+.branch-graph-context-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #242424;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.branch-graph-context-menu button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e5e5e5;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.branch-graph-context-menu button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.branch-graph-context-menu button:disabled {
+  cursor: default;
+  opacity: 0.42;
 }
 
 .repo-ref-icon {

@@ -68,13 +68,26 @@ export class TokenService {
     return new TokenService(config, db, { privateKey, publicJwk });
   }
 
+  private rootDomains(): string[] {
+    const host = new URL(this.config.lorePublicUrl).hostname;
+    const loopback = ["localhost", "127.0.0.1"];
+    // Lore matches the literal remote host, even when both names resolve locally.
+    if (
+      this.config.nodeEnv === "development" &&
+      loopback.includes(host) &&
+      loopback.includes(new URL(this.config.publicUrl).hostname)
+    ) {
+      return loopback;
+    }
+    return [host];
+  }
+
   async signLoginToken(
     user: SessionUser,
     ttlSeconds = this.config.accessTokenTtlSeconds,
     options: TokenIdentityOptions = {},
   ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
-    const host = new URL(this.config.lorePublicUrl).hostname;
     return new SignJWT({
       ...(await this.identityVersionClaims(user.id, options)),
       identity: user.username,
@@ -83,7 +96,7 @@ export class TokenService {
       env: "local",
       idp: "lore-portal",
       is_service_account: false,
-      root_domains: [host],
+      root_domains: this.rootDomains(),
       roles: [user.globalRole],
     })
       .setProtectedHeader({
@@ -109,7 +122,6 @@ export class TokenService {
     oauthSessionId?: string;
   }): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
-    const host = new URL(this.config.lorePublicUrl).hostname;
     return new SignJWT({
       ...(await this.identityVersionClaims(input.user.id, input)),
       identity: input.user.username,
@@ -118,7 +130,7 @@ export class TokenService {
       env: "local",
       idp: "lore-portal",
       is_service_account: false,
-      root_domains: [host],
+      root_domains: this.rootDomains(),
       resources: [
         {
           resource_id: input.resource,

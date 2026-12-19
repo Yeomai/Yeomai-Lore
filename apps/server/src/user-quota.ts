@@ -176,6 +176,7 @@ export async function assertPersonalRepositoryPushQuota(input: {
         409,
         `Pushing this revision would exceed the ${settings.maxSizeBytes} byte regular-user storage limit`,
         {
+          reason: "personal_storage_quota_exceeded",
           limit: settings.maxSizeBytes,
           used: usedBytes,
           repositoryId: input.repository.id,

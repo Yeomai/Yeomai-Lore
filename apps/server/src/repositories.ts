@@ -20,7 +20,7 @@ import {
   type QueryExecutor,
 } from "./db/index.ts";
 import { audit } from "./auth/audit.ts";
-import { assertPersonalRepositoryCountQuota } from "./quota-settings.ts";
+import { assertPersonalRepositoryCountQuota, readQuotaSettings } from "./quota-settings.ts";
 
 // Lore derives the default "main" branch context from the first 16 bytes of
 // BLAKE3("main"). Keeping the same value lets repositories created directly
@@ -145,6 +145,10 @@ export async function listAccessibleRepositoriesWithPermission(
   return result;
 }
 
+async function organizationReadOnly(db: QueryExecutor, user: SessionUser) {
+  return user.globalRole !== "admin" && (await readQuotaSettings(db)).enabled;
+}
+
 export async function canDeleteRepository(
   db: QueryExecutor,
   user: SessionUser,
@@ -156,6 +160,7 @@ export async function canDeleteRepository(
   if (!repository.organizationId) {
     return false;
   }
+  if (await organizationReadOnly(db, user)) return false;
   const role = await organizationRole(db, user.id, repository.organizationId);
   return role === "owner" || role === "admin";
 }
@@ -234,12 +239,16 @@ export async function repositoryPermission(
   if (repository.ownerUserId === user.id) {
     return "admin";
   }
-  return effectiveRepositoryPermission({
+  const permission = effectiveRepositoryPermission({
     globalRole: user.globalRole,
     orgRole: membership,
     directGrants: direct.rows,
     teamGrants: teams.rows,
   });
+  if (repository.organizationId && permission && await organizationReadOnly(db, user)) {
+    return "read";
+  }
+  return permission;
 }
 
 export async function requireRepositoryAccess(
@@ -275,6 +284,7 @@ export async function canCreateRepository(
   if (!organizationId) {
     return false;
   }
+  if (await organizationReadOnly(db, user)) return false;
   return (await organizationRole(db, user.id, organizationId)) !== null;
 }
 
@@ -346,7 +356,7 @@ export async function registerRepositoryFromLore(
 ): Promise<RepositoryRecord> {
   const existing = await findRepositoryById(db, input.repositoryId);
   if (existing) {
-    assertRepositoryRegistration(existing, input.name, input.user, db);
+    await assertRepositoryRegistration(existing, input.name, input.user, db);
     return existing;
   }
 
@@ -417,7 +427,7 @@ export async function registerRepositoryFromLore(
     }
     const concurrentlyCreated = await findRepositoryById(db, input.repositoryId);
     if (concurrentlyCreated) {
-      assertRepositoryRegistration(
+      await assertRepositoryRegistration(
         concurrentlyCreated,
         input.name,
         input.user,
@@ -433,6 +443,70 @@ export async function registerRepositoryFromLore(
     throw new Error("Registered repository could not be loaded");
   }
   return created;
+}
+
+export async function checkRepositoryRename(
+  db: QueryExecutor,
+  user: SessionUser,
+  repository: RepositoryRecord,
+  name: string,
+): Promise<string> {
+  if (!(await canDeleteRepository(db, user, repository))) {
+    throw forbidden("Repository rename permission denied");
+  }
+  if (repository.status !== "active") {
+    throw conflict("Only active repositories can be renamed");
+  }
+  const prefix = repository.name.slice(0, repository.name.lastIndexOf("/") + 1);
+  if (!prefix || !name.startsWith(prefix)) {
+    throw forbidden("Cannot change repository namespace");
+  }
+  const slug = name.slice(prefix.length);
+  if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(slug)) {
+    throw badRequest("Invalid repository name");
+  }
+  const taken = await db.query(
+    "SELECT 1 FROM repositories WHERE lower(lore_name) = lower($1) AND id <> $2",
+    [name, repository.id],
+  );
+  if (taken.rows.length) throw conflict("A repository with that name already exists");
+  return slug;
+}
+
+// Lore invokes the registry before committing its own name binding. Retrying
+// the same request must succeed without duplicating the audit event.
+export async function renameRepositoryFromLore(
+  db: Database,
+  user: SessionUser,
+  id: string,
+  name: string,
+): Promise<void> {
+  try {
+    await withTransaction(db, async (client) => {
+      const repository = await findRepositoryById(client, id);
+      if (!repository) throw notFound("Repository not found");
+      const slug = await checkRepositoryRename(client, user, repository, name);
+      if (name === repository.name) return;
+      await client.query(
+        "UPDATE repositories SET slug = $2, lore_name = $3, updated_at = $4 WHERE id = $1",
+        [id, slug, name, nowIso()],
+      );
+      await client.query(
+        "UPDATE repository_imports SET target_slug = $2 WHERE target_repository_id = $1",
+        [id, slug],
+      );
+      await audit(client, {
+        actorUserId: user.id,
+        action: "repository.renamed",
+        targetType: "repository",
+        targetId: id,
+        metadata: { oldName: repository.name, newName: name },
+      });
+    });
+  } catch (error) {
+    if (isUniqueConstraint(error)) throw conflict("A repository with that name already exists");
+    throw error;
+  }
 }
 
 function parseRepositoryName(name: string): {

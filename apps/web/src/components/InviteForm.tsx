@@ -7,9 +7,11 @@ import { useI18n } from "../i18n/client";
 import { localizeApiError } from "../i18n/messages";
 
 export function InviteForm({
+  allowOwner,
   organizations,
   showOrganization,
 }: {
+  allowOwner: boolean;
   organizations: Array<{ id: string; name: string }>;
   showOrganization: boolean;
 }) {
@@ -90,7 +92,7 @@ export function InviteForm({
               <select name="organizationRole" defaultValue="member">
                 <option value="member">{m.member}</option>
                 <option value="admin">{m.admin}</option>
-                <option value="owner">{m.owner}</option>
+                {allowOwner && <option value="owner">{m.owner}</option>}
               </select>
             </label>
           ) : null}

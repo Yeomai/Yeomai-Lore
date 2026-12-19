@@ -116,3 +116,22 @@ export async function searchUserDirectory(
     displayName: row.display_name,
   }));
 }
+
+// Call in a transaction after checking ownership and active work. User-linked
+// sessions, devices, tokens and memberships have ON DELETE CASCADE.
+export async function deleteAccountRecords(client: QueryExecutor, userId: string) {
+  await client.query(
+    `DELETE FROM repository_grants
+      WHERE subject_type = 'user' AND subject_id = $1`,
+    [userId],
+  );
+  await client.query(
+    `DELETE FROM invites WHERE invited_by = $1`,
+    [userId],
+  );
+  await client.query(
+    `UPDATE audit_events SET actor_user_id = NULL WHERE actor_user_id = $1`,
+    [userId],
+  );
+  await client.query(`DELETE FROM users WHERE id = $1`, [userId]);
+}

@@ -172,6 +172,34 @@ interface GitChange {
   oldPath?: string;
 }
 
+export function loreStageTargets(
+  workspace: string,
+  targets: string,
+  changes: GitChange[],
+): string[] {
+  const changedPaths = [
+    ...new Set(
+      changes
+        .flatMap((change) =>
+          change.oldPath
+            ? [change.oldPath, change.path]
+            : [change.path],
+        )
+        .filter((changedPath) => !isReservedWorkspacePath(changedPath)),
+    ),
+  ];
+  // Lore 0.16 resolves each line from the targets file, even for deleted files.
+  return changedPaths.map((changedPath) => {
+    if (/[\r\n]/.test(changedPath)) {
+      throw new Error("Git path contains a line break in a Lore targets file");
+    }
+    return path.relative(
+      path.dirname(targets),
+      resolveWorkspacePath(workspace, changedPath),
+    );
+  });
+}
+
 export function isMetadataOnlyGitCommit(input: {
   parents: string[];
   tree: string;
@@ -1244,6 +1272,16 @@ export class RepositoryImportService {
                 controller.signal,
               ),
             );
+            // Resolve before restoring the Git snapshot. Resolving "mine"
+            // afterwards can discard files introduced by the other parent.
+            await this.resolveMergeConflicts(
+              job.id,
+              workspace,
+              ["."],
+              loginToken,
+              repositoryToken,
+              controller.signal,
+            );
             if (index < sourceParents.length - 1) {
               await this.replaceWorkspace(workspace);
               const archiveName = `synthetic-${index}.tar`;
@@ -1286,14 +1324,6 @@ export class RepositoryImportService {
                   repositoryToken,
                   controller.signal,
                 ),
-              );
-              await this.resolveMergeConflicts(
-                job.id,
-                workspace,
-                ["."],
-                loginToken,
-                repositoryToken,
-                controller.signal,
               );
               const syntheticMessage = `${commit.message || "Git merge"}\n\n[git-import synthetic merge ${index + 1}/${sourceParents.length - 1}]`;
               await this.command(
@@ -1406,16 +1436,6 @@ export class RepositoryImportService {
               controller.signal,
             ),
           );
-          if (sourceParents.length > 0) {
-            await this.resolveMergeConflicts(
-              job.id,
-              workspace,
-              ["."],
-              loginToken,
-              repositoryToken,
-              controller.signal,
-            );
-          }
         }
         const metadataArgs = [
           "revision",
@@ -1623,7 +1643,6 @@ export class RepositoryImportService {
         workspace,
         sourceBranch,
         tip,
-        defaultBranch,
         loginToken,
         repositoryToken,
         controller.signal,
@@ -1969,19 +1988,9 @@ export class RepositoryImportService {
     accessToken: string,
     signal: AbortSignal,
   ): Promise<void> {
-    const changedPaths = [
-      ...new Set(
-        changes
-          .flatMap((change) =>
-            change.oldPath
-              ? [change.oldPath, change.path]
-              : [change.path],
-          )
-          .filter((changedPath) => !isReservedWorkspacePath(changedPath)),
-      ),
-    ];
-    if (changedPaths.length === 0) return;
     const targets = path.join(jobDir, "changed-paths.txt");
+    const changedPaths = loreStageTargets(workspace, targets, changes);
+    if (changedPaths.length === 0) return;
     await writeFile(targets, `${changedPaths.join("\n")}\n`, "utf8");
     try {
       await this.command(
@@ -2000,36 +2009,12 @@ export class RepositoryImportService {
     workspace: string,
     branchName: string,
     tip: ImportedRevision,
-    fallbackBranch: string,
     identityToken: string,
     accessToken: string,
     signal: AbortSignal,
   ): Promise<void> {
-    const branches = (
-      await this.command(
-        jobId,
-        this.config.loreCliPath,
-        LORE_REMOTE_BRANCH_LIST_ARGS,
-        loreCommandOptions(workspace, identityToken, accessToken, signal),
-      )
-    ).stdout;
-    const exists = branches
-      .split("\n")
-      .some((line) => line.split(/\s+/).includes(branchName));
-    if (!exists) {
-      await this.command(
-        jobId,
-        this.config.loreCliPath,
-        loreBranchSwitchArgs(fallbackBranch, tip.signature),
-        loreCommandOptions(workspace, identityToken, accessToken, signal),
-      );
-      await this.command(
-        jobId,
-        this.config.loreCliPath,
-        ["branch", "create", branchName],
-        loreCommandOptions(workspace, identityToken, accessToken, signal),
-      );
-    }
+    // prepareLoreBranch already created the local branch. A merged Git tip
+    // may still be local-only and need not belong to the default branch.
     await this.command(
       jobId,
       this.config.loreCliPath,

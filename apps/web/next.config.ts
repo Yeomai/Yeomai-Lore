@@ -8,10 +8,12 @@ if (existsSync(rootEnv)) {
 }
 
 const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:4000";
+const webBasePath = process.env.WEB_BASE_PATH ?? "";
 
 const nextConfig: NextConfig = {
   agentRules: false,
-  allowedDevOrigins: ["localhost", "127.0.0.1", "192.168.0.183"],
+  allowedDevOrigins: ["localhost", "127.0.0.1", "203.0.113.10"],
+  basePath: webBasePath,
   devIndicators: false,
   transpilePackages: ["@lore-portal/shared"],
   poweredByHeader: false,

@@ -1,12 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
+import { nativeDiff } from "./native-diff.ts";
 import { createTwoFilesPatch } from "diff";
 import {
   AppError,
+  badRequest,
   bytesToUuid,
+  conflict,
   contextBytesToString,
   contextToBytes,
   notFound,
@@ -87,6 +91,10 @@ function mapGrpcError(error: grpc.ServiceError): Error {
         503,
         "Lore is temporarily unavailable",
       );
+    case grpc.status.ALREADY_EXISTS:
+      return conflict(error.details || "Lore object already exists");
+    case grpc.status.INVALID_ARGUMENT:
+      return badRequest(error.details || "Lore rejected the request");
     default:
       return new AppError(
         "internal",
@@ -183,6 +191,26 @@ function revisionSummary(revision: any): RevisionSummary {
   };
 }
 
+function branchSummary(branch: any): BranchSummary {
+  return {
+    id: contextBytesToString(branch.id),
+    name: branch.name,
+    creator: branch.creator,
+    category: branch.category ?? undefined,
+    created: Number(branch.created ?? 0),
+    latest: bytesHex(branch.latest),
+    deleted: Boolean(branch.deleted),
+    parentBranchId: branch.stack?.[0]?.branchId
+      ? contextBytesToString(branch.stack[0].branchId)
+      : null,
+    parentRevision:
+      bytesHex(branch.stack?.[0]?.revisionSignature) || null,
+    ancestors: (branch.stack ?? []).flatMap((entry: any) =>
+      entry?.branchId ? [contextBytesToString(entry.branchId)] : [],
+    ),
+  };
+}
+
 async function mapWithConcurrency<T, R>(
   items: T[],
   limit: number,
@@ -266,6 +294,15 @@ export class GrpcLoreClient implements LoreClient {
       creator: repository.creator,
       created: Number(repository.created),
     };
+  }
+
+  async renameRepository(repositoryId: string, name: string, token: string): Promise<void> {
+    await unary(
+      this.repository,
+      "repositoryRename",
+      { id: uuidToBytes(repositoryId), name },
+      metadataFor(token, repositoryId),
+    );
   }
 
   async deleteRepository(repositoryId: string, token: string): Promise<void> {
@@ -367,30 +404,149 @@ export class GrpcLoreClient implements LoreClient {
     repositoryId: string,
     token: string,
   ): Promise<BranchSummary[]> {
+    const metadata = metadataFor(token, repositoryId);
     const stream = this.revision.branchList!(
-      { includeDeleted: false },
-      metadataFor(token, repositoryId),
+      { includeDeleted: true },
+      metadata,
     );
-    const branches: BranchSummary[] = [];
+    const branches = new Map<string, BranchSummary>();
+    const ancestorIds = new Set<string>();
+    const addBranch = (branch: any) => {
+      const summary = branchSummary(branch);
+      if (summary.deleted && summary.name.startsWith("git-import-")) {
+        return;
+      }
+      branches.set(summary.id, summary);
+      for (const id of summary.ancestors ?? []) {
+        if (!branches.has(id)) ancestorIds.add(id);
+      }
+    };
     for await (const value of stream as AsyncIterable<any>) {
       const branch = value.branch;
-      if (!branch) {
-        continue;
-      }
-      const parent = branch.stack?.[0];
-      branches.push({
-        id: contextBytesToString(branch.id),
-        name: branch.name,
-        creator: branch.creator,
-        latest: bytesHex(branch.latest),
-        deleted: false,
-        parentBranchId: parent?.branchId
-          ? contextBytesToString(parent.branchId)
-          : null,
-        parentRevision: bytesHex(parent?.revisionSignature) || null,
-      });
+      if (branch) addBranch(branch);
     }
-    return branches;
+    // The live list omits tombstoned ancestors. BranchGet still resolves them
+    // by id, which is enough for the graph to skip deleted lanes and anchor
+    // their descendants on the nearest live branch.
+    for (const id of ancestorIds) {
+      if (branches.has(id)) continue;
+      try {
+        const response = await unary<any>(
+          this.revision,
+          "branchGet",
+          { id: contextToBytes(id) },
+          metadata,
+        );
+        if (response.branch) addBranch(response.branch);
+      } catch (error) {
+        if (!(error instanceof AppError && error.code === "not_found")) {
+          throw error;
+        }
+      }
+    }
+    const referencedAncestors = new Set(
+      [...branches.values()]
+        .filter((branch) => !branch.deleted)
+        .flatMap((branch) => branch.ancestors ?? []),
+    );
+    return [...branches.values()].filter(
+      (branch) => !branch.deleted || referencedAncestors.has(branch.id),
+    );
+  }
+
+  async createBranch(input: {
+    repositoryId: string;
+    baseBranchId: string;
+    name: string;
+    token: string;
+  }): Promise<BranchSummary> {
+    const metadata = metadataFor(input.token, input.repositoryId);
+    const base = await unary<any>(
+      this.revision,
+      "branchGet",
+      { id: contextToBytes(input.baseBranchId) },
+      metadata,
+    );
+    if (!base.branch || base.branch.deleted) {
+      throw notFound("Base branch not found");
+    }
+    const response = await unary<any>(
+      this.revision,
+      "branchCreate",
+      {
+        id: uuidToBytes(randomUUID()),
+        name: input.name,
+        category: "",
+        stack: [
+          {
+            branchId: base.branch.id,
+            revisionSignature: base.branch.latest,
+          },
+          ...(base.branch.stack ?? []),
+        ],
+      },
+      metadata,
+    );
+    if (!response.branch) {
+      throw new AppError("internal", 502, "Lore did not return the new branch");
+    }
+    return branchSummary(response.branch);
+  }
+
+  async archiveBranch(input: {
+    repositoryId: string;
+    branchId: string;
+    token: string;
+  }): Promise<BranchSummary> {
+    const response = await unary<any>(
+      this.revision,
+      "branchDelete",
+      { id: contextToBytes(input.branchId) },
+      metadataFor(input.token, input.repositoryId),
+    );
+    if (!response.branch) {
+      throw new AppError("internal", 502, "Lore did not return the branch");
+    }
+    return branchSummary(response.branch);
+  }
+
+  async restoreBranch(input: {
+    repositoryId: string;
+    branchId: string;
+    token: string;
+  }): Promise<BranchSummary> {
+    const metadata = metadataFor(input.token, input.repositoryId);
+    const existing = await unary<any>(
+      this.revision,
+      "branchGet",
+      { id: contextToBytes(input.branchId) },
+      metadata,
+    );
+    const branch = existing.branch;
+    if (!branch || !branch.deleted) {
+      throw notFound("Archived branch not found");
+    }
+    const response = await unary<any>(
+      this.revision,
+      "branchCreate",
+      {
+        id: branch.id,
+        name: branch.name,
+        creator: branch.creator || undefined,
+        category: branch.category ?? "",
+        stack: branch.stack ?? [],
+        scope: branch.scope,
+      },
+      metadata,
+    );
+    if (!response.branch) {
+      throw new AppError(
+        "internal",
+        502,
+        "Lore did not return the restored branch",
+      );
+    }
+    return branchSummary(response.branch);
   }
 
   async listRevisions(
@@ -458,31 +614,20 @@ export class GrpcLoreClient implements LoreClient {
     const bySignature = new Map(
       revisions.map((revision) => [revision.signature, revision]),
     );
-    let pending = [
+    const pending = [
       ...new Set(
         revisions.flatMap((revision) =>
           revision.parents.filter((parent) => !bySignature.has(parent)),
         ),
       ),
     ];
-    while (pending.length > 0) {
-      const loaded = await mapWithConcurrency(
-        pending,
-        8,
-        (parent) => this.getRevision(Buffer.from(parent, "hex"), metadata),
-      );
-      for (const revision of loaded) {
-        if (revision) bySignature.set(revision.signature, revision);
-      }
-      pending = [
-        ...new Set(
-          loaded.flatMap((revision) =>
-            revision
-              ? revision.parents.filter((parent) => !bySignature.has(parent))
-              : [],
-          ),
-        ),
-      ];
+    const loaded = await mapWithConcurrency(
+      pending,
+      8,
+      (parent) => this.getRevision(Buffer.from(parent, "hex"), metadata),
+    );
+    for (const revision of loaded) {
+      if (revision) bySignature.set(revision.signature, revision);
     }
     return [...bySignature.values()].sort(
       (left, right) => right.timestamp - left.timestamp,
@@ -676,6 +821,8 @@ export class GrpcLoreClient implements LoreClient {
     token: string;
   }): Promise<TextDiff> {
     const metadata = metadataFor(input.token, input.repositoryId);
+    const patch = await nativeDiff(this.config, input);
+    if (patch) return patch;
     let fromAddress: any = undefined;
     let toAddress = parseAddress(input.toAddress);
     if (input.from) {

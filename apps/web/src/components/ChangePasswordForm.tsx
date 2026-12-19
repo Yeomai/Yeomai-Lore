@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { useI18n } from "../i18n/client";
 import { localizeApiError } from "../i18n/messages";
 
@@ -84,7 +84,7 @@ export function ChangePasswordForm() {
       });
       formElement.reset();
       setSuccess(m.passwordUpdated);
-      window.location.replace("/login?passwordChanged=1");
+      window.location.replace(withWebBasePath("/login?passwordChanged=1"));
     } catch (cause) {
       setError(localizeApiError(cause, messages));
     } finally {

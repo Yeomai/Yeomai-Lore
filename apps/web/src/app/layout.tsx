@@ -8,6 +8,7 @@ import { AutoCloseDropdowns } from "../components/AutoCloseDropdowns";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { UserMenu } from "../components/UserMenu";
 import { LoginNavLink } from "../components/LoginNavLink";
+import { withWebBasePath } from "../lib/web-base-path";
 import "./globals.css";
 import "./scrollbars.css";
 
@@ -15,6 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteName = await serverApi<{ siteName: string }>("/api/v1/meta")
     .then((meta) => meta.siteName)
     .catch(() => "Yeomai Lore");
+  const logoUrl = withWebBasePath("/logo.jpg");
   return {
     title: {
       default: siteName,
@@ -22,9 +24,9 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description: "Self-hosted web portal for Lore repositories",
     icons: {
-      icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
-      shortcut: "/logo.jpg",
-      apple: "/logo.jpg",
+      icon: [{ url: logoUrl, type: "image/jpeg" }],
+      shortcut: logoUrl,
+      apple: logoUrl,
     },
   };
 }
@@ -37,7 +39,7 @@ export default async function RootLayout({
     "/api/v1/meta",
   ).catch(() => ({
     siteName: "Yeomai Lore",
-    loreVersion: process.env.LORE_VERSION ?? "0.15.0",
+    loreVersion: process.env.LORE_VERSION ?? "0.16.0",
   }));
   const { locale, messages } = await getI18n();
   return (
@@ -58,7 +60,7 @@ export default async function RootLayout({
               <Link className="brand" href={user ? "/dashboard" : "/login"}>
                 <img
                   className="brand-mark"
-                  src="/logo.jpg"
+                  src={withWebBasePath("/logo.jpg")}
                   alt=""
                   aria-hidden="true"
                 />

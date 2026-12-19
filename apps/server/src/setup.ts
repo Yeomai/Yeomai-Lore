@@ -524,7 +524,7 @@ export async function issueLoreIpCertificate(
   ipAddresses: string[];
 }> {
   if (!config.loreCaFile || !config.loreCaKeyFile) {
-    throw badRequest("The local root CA is not configured");
+    throw badRequest("未配置本地根 CA，请重新启动应用以生成证书");
   }
   const currentHost = new URL(lorePublicUrl).hostname.replace(
     /^\[|\]$/g,

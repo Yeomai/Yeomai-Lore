@@ -32,12 +32,18 @@ fallback.
 - The first commit materializes one complete workspace snapshot. Later commits
   use `git diff-tree` to update only added, modified, deleted, type-changed, and
   renamed paths, then stage only those paths through a Lore targets file.
+  Lore 0.16 resolves each entry from the file’s directory. The list stays
+  outside the workspace and includes both names of a rename. Paths containing
+  line breaks cannot be represented in the list and stop the import.
 - Empty commits and metadata-only commits do not rescan the complete workspace.
 - Octopus merges still use a full-tree checkpoint between synthetic merge
   revisions because each intermediate merge must establish an exact tree.
 - The Git default branch name becomes the new Lore repository default branch.
 - All local branches participate in the import.
-- Normal merges preserve both Lore parents.
+- Normal merges preserve both Lore parents. Resolve Lore conflicts before
+  restoring the Git tree so that the final snapshot includes changes from
+  both parents. Publish a merged branch from its prepared local tip, even
+  when the remote does not list it yet.
 - Author, committer, email, timestamps, Git SHAs, and commit messages are
   recorded as Lore metadata.
 - Git commits whose tree is unchanged from their first parent, including empty

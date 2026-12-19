@@ -31,7 +31,7 @@ export default async function DashboardPage() {
     await Promise.all([
       serverApi<{ repositories: DashboardRepository[] }>("/api/v1/repos"),
       serverApi<{ organizations: Organization[] }>("/api/v1/orgs"),
-      serverApi<{ loginAnnouncement: string }>("/api/v1/meta"),
+      serverApi<{ loginAnnouncement: string; regularUserQuotaEnabled: boolean }>("/api/v1/meta"),
     ]);
   const repositories = repositoriesResponse.repositories;
   const organizations = organizationsResponse.organizations;
@@ -61,7 +61,7 @@ export default async function DashboardPage() {
 
       <DashboardRepositories
         repositories={repositories}
-        organizations={organizations}
+        organizations={user.globalRole !== "admin" && meta.regularUserQuotaEnabled ? [] : organizations}
         userId={user.id}
         username={user.username}
         locale={locale}

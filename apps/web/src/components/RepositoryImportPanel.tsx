@@ -6,7 +6,7 @@ import type {
   RepositoryImportPhase,
   RepositoryImportStatus,
 } from "@lore-portal/shared";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { useI18n } from "../i18n/client";
 import { formatMessage, localizeApiError } from "../i18n/messages";
 import { BrowserTime } from "./BrowserTime";
@@ -364,7 +364,9 @@ export function RepositoryImportPanel({
                   <div className="button-row">
                     <a
                       className="button small"
-                      href={`/api/v1/repository-imports/${job.id}/report`}
+                      href={withWebBasePath(
+                        `/api/v1/repository-imports/${job.id}/report`,
+                      )}
                     >
                       {m.importReport}
                     </a>

@@ -13,6 +13,8 @@ import {
   addOrganizationMember,
   createOrganization,
 } from "../src/organizations.ts";
+import { hashToken } from "../src/auth/random.ts";
+import { DEFAULT_QUOTA_SETTINGS, writeQuotaSettings } from "../src/quota-settings.ts";
 import { findUserById } from "../src/auth/users.ts";
 
 describe("organization membership and lifecycle", () => {
@@ -88,6 +90,27 @@ describe("organization membership and lifecycle", () => {
       const cookie = (token: string) => ({
         cookie: `lore_portal_session=${token}`,
       });
+
+      const oldToken = newId();
+      await db.query(
+        `INSERT INTO invites (id, email, token_hash, organization_id, organization_role, invited_by, expires_at)
+         VALUES ($1, 'old@example.com', $2, $3, 'owner', $4, '2099-01-01T00:00:00.000Z')`,
+        [newId(), hashToken(oldToken), organization.id, admin.id],
+      );
+      await writeQuotaSettings(db, { ...DEFAULT_QUOTA_SETTINGS, enabled: true, cleanupHours: 0 });
+      for (const [url, payload] of [
+        [`/api/v1/orgs/${organization.id}/owner`, { userId: aliceId }],
+        [`/api/v1/orgs/${organization.id}/members`, { email: "alice@example.com", role: "owner" }],
+        ["/api/v1/admin/invites", { email: "new@example.com", organizationId: organization.id, organizationRole: "owner" }],
+        ["/api/v1/auth/accept-invite", { token: oldToken, displayName: "Old", password: "test-password" }],
+      ] as const) {
+        const denied = await app.inject({ method: "POST", url, headers: cookie(adminSession.token), payload });
+        expect(denied.statusCode, url).toBe(403);
+      }
+      expect((await db.query("SELECT id FROM users WHERE email = 'old@example.com'")).rows).toHaveLength(0);
+      expect((await db.query("SELECT user_id FROM organization_members WHERE role = 'owner'")).rows)
+        .toEqual([{ user_id: admin.id }]);
+      await writeQuotaSettings(db, DEFAULT_QUOTA_SETTINGS);
 
       const memberDelete = await app.inject({
         method: "DELETE",

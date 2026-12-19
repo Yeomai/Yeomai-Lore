@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useI18n } from "../i18n/client";
+import { withWebBasePath } from "../lib/client-api";
 
 export function ServiceStarting() {
   const { messages } = useI18n();
@@ -13,11 +14,11 @@ export function ServiceStarting() {
 
     async function check() {
       try {
-        const response = await fetch("/api/v1/ready", {
+        const response = await fetch(withWebBasePath("/api/v1/ready"), {
           cache: "no-store",
         });
         if (response.ok && !cancelled) {
-          window.location.replace("/dashboard");
+          window.location.replace(withWebBasePath("/dashboard"));
           return;
         }
       } catch {

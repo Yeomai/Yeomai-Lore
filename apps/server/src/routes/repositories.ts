@@ -20,6 +20,7 @@ import type { Database } from "../db/index.ts";
 import {
   canCreateRepository,
   canDeleteRepository,
+  checkRepositoryRename,
   createPendingRepository,
   findRepositoryById,
   listAccessibleRepositoriesWithPermission,
@@ -63,9 +64,32 @@ const repoParamsSchema = z.object({
   repositorySlug: z.string().min(1),
 });
 
+const branchParamsSchema = repoParamsSchema.extend({
+  branchId: z.string().uuid(),
+});
+
+const createBranchSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .refine(
+      (name) =>
+        !/[\u0000-\u0020~^:?*\[\]\\]/u.test(name) &&
+        !name.includes("..") &&
+        !name.startsWith("/") &&
+        !name.endsWith("/") &&
+        !name.endsWith("."),
+      "Invalid branch name",
+    ),
+  baseBranchId: z.string().uuid().optional(),
+});
+
 const branchQuerySchema = z.object({
   branch: z.string().max(200).optional(),
   revision: z.coerce.number().int().nonnegative().optional(),
+  timestamps: z.enum(["display", "lore"]).optional(),
 });
 
 const treeQuerySchema = branchQuerySchema.extend({
@@ -196,7 +220,7 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
         throw new AppError(
           "forbidden",
           403,
-          "You are not a member of this organization",
+          "You do not have permission to create repositories in this organization",
         );
       }
       const organization = await db.query<{ slug: string }>(
@@ -266,19 +290,21 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
           accessToken: templateAccessToken,
         });
       } else {
-        const emptyAccessToken = await issueRepositoryToken(
-          db,
-          tokens,
-          user,
-          pending,
-        );
-        await initializeEmpty({
-          loreCliPath: config.loreCliPath,
-          lorePublicUrl: config.loreInternalUrl,
-          repositoryName: pending.name,
-          identityToken: loginToken,
-          accessToken: emptyAccessToken,
-        });
+        if (!config.loreSkipEmptyInitialization) {
+          const emptyAccessToken = await issueRepositoryToken(
+            db,
+            tokens,
+            user,
+            pending,
+          );
+          await initializeEmpty({
+            loreCliPath: config.loreCliPath,
+            lorePublicUrl: config.loreInternalUrl,
+            repositoryName: pending.name,
+            identityToken: loginToken,
+            accessToken: emptyAccessToken,
+          });
+        }
       }
     } catch (error) {
       if (loreCreated) {
@@ -324,6 +350,30 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
       ip: request.ip,
     });
     return repository;
+  });
+
+  app.post("/:id/rename", async (request) => {
+    const actor = await requireSessionUser(request);
+    const { id } = parseInput(z.object({ id: z.string().uuid() }), request.params);
+    const { slug } = parseInput(createRepositorySchema.pick({ slug: true }), request.body);
+    const repository = await findRepositoryById(db, id);
+    if (!repository) throw notFound("Repository not found");
+    const name = repository.name.slice(0, repository.name.lastIndexOf("/") + 1) + slug;
+    await checkRepositoryRename(db, actor, repository, name);
+    const token = await issueRepositoryToken(db, tokens, actor, repository);
+    try {
+      await lore.renameRepository(id, name, token);
+    } catch (error) {
+      if (error instanceof AppError && error.code === "conflict") {
+        throw conflict("A repository with that name already exists");
+      }
+      // A transport failure may follow a successful registry callback.
+      if ((await findRepositoryById(db, id))?.name !== name) throw error;
+      await lore.renameRepository(id, name, token);
+    }
+    const updated = await findRepositoryById(db, id);
+    if (updated?.name !== name) throw conflict("Repository rename was not confirmed");
+    return updated;
   });
 
   app.delete("/:organizationSlug/:repositorySlug", async (request) => {
@@ -399,6 +449,101 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
     const branches = await lore.listBranches(repository.id, token);
     return { branches };
   });
+
+  app.post("/:organizationSlug/:repositorySlug/branches", async (request) => {
+    const user = await requireSessionUser(request);
+    const params = parseInput(repoParamsSchema, request.params);
+    const input = parseInput(createBranchSchema, request.body);
+    const { repository } = await requireRepositoryAccess(
+      db,
+      user,
+      params.organizationSlug,
+      params.repositorySlug,
+      "write",
+    );
+    if (repository.status !== "active") {
+      throw badRequest("Repository is not active");
+    }
+    const token = await issueRepositoryToken(db, tokens, user, repository);
+    const branch = await lore.createBranch({
+      repositoryId: repository.id,
+      baseBranchId: input.baseBranchId ?? repository.defaultBranchId,
+      name: input.name,
+      token,
+    });
+    await audit(db, {
+      actorUserId: user.id,
+      action: "repository.branch_created",
+      targetType: "repository",
+      targetId: repository.id,
+      metadata: { name: branch.name, branchId: branch.id },
+      ip: request.ip,
+    });
+    return { branch };
+  });
+
+  app.post(
+    "/:organizationSlug/:repositorySlug/branches/:branchId/restore",
+    async (request) => {
+      const user = await requireSessionUser(request);
+      const params = parseInput(branchParamsSchema, request.params);
+      const { repository } = await requireRepositoryAccess(
+        db,
+        user,
+        params.organizationSlug,
+        params.repositorySlug,
+        "write",
+      );
+      const token = await issueRepositoryToken(db, tokens, user, repository);
+      const branch = await lore.restoreBranch({
+        repositoryId: repository.id,
+        branchId: params.branchId,
+        token,
+      });
+      await audit(db, {
+        actorUserId: user.id,
+        action: "repository.branch_restored",
+        targetType: "repository",
+        targetId: repository.id,
+        metadata: { name: branch.name, branchId: branch.id },
+        ip: request.ip,
+      });
+      return { branch };
+    },
+  );
+
+  app.delete(
+    "/:organizationSlug/:repositorySlug/branches/:branchId",
+    async (request) => {
+      const user = await requireSessionUser(request);
+      const params = parseInput(branchParamsSchema, request.params);
+      const { repository } = await requireRepositoryAccess(
+        db,
+        user,
+        params.organizationSlug,
+        params.repositorySlug,
+        "write",
+      );
+      if (params.branchId === repository.defaultBranchId) {
+        throw badRequest("The default branch cannot be archived");
+      }
+      const token = await issueRepositoryToken(db, tokens, user, repository);
+      const branch = await lore.archiveBranch({
+        repositoryId: repository.id,
+        branchId: params.branchId,
+        token,
+      });
+      await audit(db, {
+        actorUserId: user.id,
+        action: "repository.branch_archived",
+        targetType: "repository",
+        targetId: repository.id,
+        metadata: { name: branch.name, branchId: branch.id },
+        ip: request.ip,
+      });
+      return { branch };
+    },
+  );
 
   app.get("/:organizationSlug/:repositorySlug/tags", async (request) => {
     const user = await requireSessionUser(request);
@@ -477,11 +622,19 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
     const token = await issueRepositoryToken(db, tokens, user, repository);
     const branchId = await resolveBranchId(lore, repository, token, query.branch);
     try {
-      const revisions = await applyImportRevisionTimes(
-        db,
+      const loreRevisions = await lore.listRevisions(
         repository.id,
-        await lore.listRevisions(repository.id, branchId, token),
+        branchId,
+        token,
       );
+      const revisions =
+        query.timestamps === "lore"
+          ? loreRevisions
+          : await applyImportRevisionTimes(
+              db,
+              repository.id,
+              loreRevisions,
+            );
       return { revisions, branchId };
     } catch (error) {
       if (error instanceof AppError && error.code === "not_found") {
@@ -508,15 +661,19 @@ export const registerRepositoryRoutes: FastifyPluginAsync = async (app) => {
     const token = await issueRepositoryToken(db, tokens, user, repository);
     const branchId = await resolveBranchId(lore, repository, token, query.branch);
     try {
-      const revisions = await applyImportRevisionTimes(
-        db,
+      const loreRevisions = await lore.listRevisionGraph(
         repository.id,
-        await lore.listRevisionGraph(
-          repository.id,
-          branchId,
-          token,
-        ),
+        branchId,
+        token,
       );
+      const revisions =
+        query.timestamps === "lore"
+          ? loreRevisions
+          : await applyImportRevisionTimes(
+              db,
+              repository.id,
+              loreRevisions,
+            );
       return { revisions, branchId };
     } catch (error) {
       if (error instanceof AppError && error.code === "not_found") {
@@ -986,6 +1143,13 @@ async function resolveBranchId(
 ): Promise<string> {
   if (!requested || requested === repository.defaultBranchName) {
     return repository.defaultBranchId;
+  }
+  if (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      requested,
+    )
+  ) {
+    return requested;
   }
   const branches = await lore.listBranches(repository.id, token);
   const branch = branches.find(

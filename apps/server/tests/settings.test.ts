@@ -29,6 +29,7 @@ describe("system settings", () => {
       SMTP_URL: "",
     });
     let app: Awaited<ReturnType<typeof buildApp>> | undefined;
+    let verificationCode: string | undefined;
     let testedSmtp: SmtpSettings | undefined;
     try {
       await migrate(db);
@@ -47,7 +48,12 @@ describe("system settings", () => {
         session: new SessionService(db, config),
         tokens: {},
         oauth: {},
-        mailer: { send: async () => {} },
+        mailer: {
+          async send(to: string, _subject: string, body: { text: string }) {
+            expect(to).toBe("open@example.com");
+            verificationCode = body.text.match(/\b\d{6}\b/)?.[0];
+          },
+        },
         smtpVerifier: async (settings: SmtpSettings) => {
           testedSmtp = settings;
         },
@@ -202,6 +208,7 @@ compaction_delay = 86400000
         })
       ).json();
       expect(publicMeta.userRegistrationEnabled).toBe(false);
+      expect(publicMeta.registrationEmailVerificationRequired).toBe(true);
       expect(publicMeta.loginAnnouncement).toBe(
         "Scheduled maintenance at 22:00.",
       );
@@ -236,14 +243,28 @@ compaction_delay = 86400000
         },
       });
       expect(enabled.statusCode).toBe(200);
+      const account = {
+        email: "open@example.com",
+        username: "openuser",
+        password: "123456",
+      };
+      const missingCode = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: account,
+      });
+      expect(missingCode.statusCode).toBe(400);
+      const sent = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register/code",
+        payload: { email: account.email },
+      });
+      expect(sent.statusCode).toBe(200);
+      expect(verificationCode).toMatch(/^\d{6}$/);
       const registered = await app.inject({
         method: "POST",
         url: "/api/v1/auth/register",
-        payload: {
-          email: "open@example.com",
-          username: "openuser",
-          password: "123456",
-        },
+        payload: { ...account, verificationCode },
       });
       expect(registered.statusCode).toBe(201);
     } finally {

@@ -16,6 +16,15 @@ const supervisorPidFile = process.env.LORE_SUPERVISOR_PID_FILE;
 const supervisorSocket = process.env.LORE_SUPERVISOR_SOCKET;
 const webInternalPort = process.env.WEB_INTERNAL_PORT ?? "41340";
 const publicGatewayPort = process.env.PUBLIC_GATEWAY_PORT ?? "3000";
+const apiInternalPort = process.env.PORT ?? "4000";
+const webBasePath = process.env.WEB_BASE_PATH ?? "";
+const serverRoot = process.env.LORE_SERVER_ROOT ?? "/app/apps/server";
+const webRoot = process.env.LORE_WEB_ROOT ?? "/opt/web";
+const gatewayScript =
+  process.env.LORE_GATEWAY_SCRIPT ?? "/usr/local/bin/public-gateway.mjs";
+const loreServerBinary =
+  process.env.LORESERVER_BIN ?? "/usr/local/bin/loreserver";
+const loreConfigDir = process.env.LORE_CONFIG_DIR ?? "/data/config";
 if (supervisorPidFile) {
   mkdirSync(path.dirname(supervisorPidFile), { recursive: true });
   writeFileSync(supervisorPidFile, `${process.pid}\n`, { mode: 0o600 });
@@ -112,10 +121,7 @@ function start(name, command, args, options = {}) {
 
 function startLore() {
   if (stopping || children.has("lore")) return;
-  start("lore", "/usr/local/bin/loreserver", [
-    "--config",
-    "/data/config",
-  ]);
+  start("lore", loreServerBinary, ["--config", loreConfigDir]);
 }
 
 async function waitFor(url) {
@@ -141,14 +147,14 @@ process.on("SIGUSR2", () => {
 
 startControlServer();
 start("api", process.execPath, ["dist/index.js"], {
-  cwd: "/app/apps/server",
+  cwd: serverRoot,
 });
 
 try {
-  await waitFor("http://127.0.0.1:4000/health_check");
+  await waitFor(`http://127.0.0.1:${apiInternalPort}/health_check`);
   if (!stopping) {
     start("web", process.execPath, ["apps/web/server.js"], {
-      cwd: "/opt/web",
+      cwd: webRoot,
       env: {
         HOSTNAME: "0.0.0.0",
         PORT: webInternalPort,
@@ -157,11 +163,11 @@ try {
   }
   if (!stopping) {
     await waitFor(
-      `http://127.0.0.1:${webInternalPort}/.well-known/openid-configuration`,
+      `http://127.0.0.1:${webInternalPort}${webBasePath}/.well-known/openid-configuration`,
     );
   }
   if (!stopping) {
-    start("gateway", process.execPath, ["/usr/local/bin/public-gateway.mjs"], {
+    start("gateway", process.execPath, [gatewayScript], {
       env: {
         WEB_INTERNAL_URL: `http://127.0.0.1:${webInternalPort}`,
         LORE_GRPC_INTERNAL_URL: process.env.LORE_GRPC_URL,
@@ -170,11 +176,19 @@ try {
           process.env.LORE_GRPC_URL,
         PUBLIC_GATEWAY_HOST: "0.0.0.0",
         PUBLIC_GATEWAY_PORT: publicGatewayPort,
+        ...(process.env.LORE_UNIFIED_GATEWAY_SOCKET
+          ? {
+              PUBLIC_GATEWAY_UNIX_SOCKET:
+                process.env.LORE_UNIFIED_GATEWAY_SOCKET,
+            }
+          : {}),
       },
     });
   }
   if (!stopping) {
-    await waitFor(`http://127.0.0.1:${publicGatewayPort}/health_check`);
+    await waitFor(
+      `http://127.0.0.1:${publicGatewayPort}${webBasePath}/health_check`,
+    );
   }
   if (!stopping) {
     startLore();

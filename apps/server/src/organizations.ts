@@ -1,9 +1,11 @@
 import {
   conflict,
+  forbidden,
   newId,
   type OrgRole,
   type SessionUser,
 } from "@lore-portal/shared";
+import { readQuotaSettings } from "./quota-settings.ts";
 import type { Database, QueryExecutor } from "./db/index.ts";
 import { isUniqueConstraint } from "./db/index.ts";
 
@@ -99,6 +101,22 @@ export async function createOrganization(
   };
 }
 
+// Invitations create regular users. Existing members may be global admins.
+export async function assertOrganizationOwnerAllowed(
+  db: QueryExecutor,
+  userId?: string,
+): Promise<void> {
+  if (!(await readQuotaSettings(db)).enabled) return;
+  if (userId) {
+    const admin = await db.query(
+      "SELECT 1 FROM users WHERE id = $1 AND global_role = 'admin'",
+      [userId],
+    );
+    if (admin.rowCount) return;
+  }
+  throw forbidden("Regular users cannot become organization owners while quotas are enabled");
+}
+
 export async function addOrganizationMember(
   db: QueryExecutor,
   input: {
@@ -107,6 +125,7 @@ export async function addOrganizationMember(
     role: OrgRole;
   },
 ): Promise<void> {
+  if (input.role === "owner") await assertOrganizationOwnerAllowed(db, input.userId);
   await db.query(
     `INSERT INTO organization_members (organization_id, user_id, role)
      VALUES ($1, $2, $3)
@@ -226,6 +245,7 @@ export async function transferOrganizationOwnership(
   const client = await db.connect();
   try {
     await client.query("BEGIN");
+    await assertOrganizationOwnerAllowed(client, input.targetUserId);
     const target = await client.query(
       `SELECT 1 FROM organization_members
         WHERE organization_id = $1 AND user_id = $2`,

@@ -141,7 +141,7 @@ The default addresses are `http://localhost:3000` for Web management and
 port. Production `lores://` addresses require a matching certificate and private
 key. Logs are under `data/local/logs/`.
 
-The project pins Lore `0.15.0`. Its wrapper downloads release binaries rather than committing platform-specific executables:
+The project pins Lore `0.16.0`. Its wrapper downloads release binaries rather than committing platform-specific executables:
 
 ```bash
 ./scripts/lore --version
@@ -181,8 +181,10 @@ The portal will then show the branch, revision history, file tree, downloadable 
 
 - One OAuth identity session belongs to one user on one authenticated device. Its Refresh Token is shared by every repository that user can access from that device.
 - Every Device Flow requires an explicit browser approval. The server never infers device identity from IP address or User-Agent.
-- A new OAuth identity session starts with a 90-day Refresh Token. Access Token renewal uses that Refresh Token and does not start another Device Flow.
-- Ordinary Access Token refreshes rotate the Refresh Token without restoring its full lifetime. A session can never be extended beyond three calendar years after it first started.
+- A new OAuth identity session starts with a 60-minute Identity Token and a 90-day Refresh Token. Identity Token renewal uses that Refresh Token and does not start another Device Flow.
+- Each repository receives a separate 10-minute Access Token through RFC 8693 token exchange. These repository-scoped tokens are distinct from the device's Identity Token.
+- The distinction applies when the Lore runtime advertises token exchange. If token exchange is not enabled, Lore can use the `access_token` returned by login directly for repository access, so the same token serves both identity and repository-access purposes.
+- Ordinary Identity Token refreshes rotate the Refresh Token without restoring its full lifetime. A session can never be extended beyond three calendar years after it first started.
 - A new device, a revoked OAuth identity, or an ambiguous device identity requires approval.
 - The device approval status endpoint is read-only and does not require a portal login. Reopening the same approval URL only displays the existing result and never starts another approval.
 - If the device flow is still pending, an unauthenticated browser is asked to sign in before the approve or deny controls are shown. Approve and deny remain protected by the portal session.
@@ -280,7 +282,7 @@ docker compose build
 docker compose up -d
 ```
 
-Portal Web, API, and Lore Server are packaged in one `yeomai-lore-web` image. The Lore Server binary is extracted directly from the official `ghcr.io/epicgames/lore/loreserver:0.15.0` image during the build. SQLite is intended for the single-node portal; a future multi-node deployment should use a network database instead.
+Portal Web, API, and Lore Server are packaged in one `yeomai-lore-web` image. The Lore Server binary is extracted directly from the official `ghcr.io/epicgames/lore/loreserver:0.16.0` image during the build. SQLite is intended for the single-node portal; a future multi-node deployment should use a network database instead.
 
 The application version and bundled Lore version are declared in
 `apps/web/version.json`. Release synchronization is documented in
@@ -380,10 +382,12 @@ equivalent `docker run -v` arguments.
 
 ## Current boundaries
 
-- Lore is pre-1.0. Pin `0.15.0`; upgrade only after running the protocol and authentication regression suites.
+- Lore is pre-1.0. Pin `0.16.0`; upgrade only after running the protocol and authentication regression suites.
 - The native local profile is single-node and uses local Lore storage. It is not highly available.
+- With SMTP enabled, public registration requires a single-use 6-digit code sent to the registration email. It expires after 10 minutes or 5 attempts. Without SMTP, public registration leaves the email unverified.
 - SMTP is configured under Administration → SMTP email. Its password is encrypted in SQLite. Without SMTP, invite and password-reset links are written to API logs for local testing.
-- `ThinClient.ContentDiff` is not implemented in the pinned server. Portal computes bounded text diffs from Lore blobs in the API; binary and files larger than 2 MiB do not receive text rendering.
+- Personal owners and organization owners or admins can rename repositories in the dashboard card menu. CLI renames use the full `namespace/new-slug` in the same namespace. The ID stays unchanged. Update saved URLs.
+- Two-revision file comparisons use Lore CLI `revision diff --file-diff` in a temporary bare clone. The patch limit is 4 MiB. The Blob fallback for missing CLI output or initial revisions accepts up to 2 MiB per input. Binary files have no text preview.
 - Git import is an initial single-node implementation; resumable imports, private Git credentials, continuous Git synchronization, online editing, change requests, issues, wiki, releases, search, projects, package registry, webhooks, TOTP, and full production hardening remain subsequent phases.
 - Local internal gRPC and Lore QUIC share persistent development certificates.
   `lore://` skips server-certificate verification. Production must use a
@@ -397,6 +401,7 @@ The implementation has been checked with:
 - `pnpm test`
 - `pnpm test:gateway`
 - `pnpm --filter @lore-portal/web build`
+- Lore 0.16.0 on a copy of a 0.15.0 store, including clone, push, linked mounts, Git merge imports, blob contents and text diffs
 - Official Lore CLI `0.15.0` device login, repository clone, stage, commit, and push
 - Portal branch, revision, tree, blob, and text-diff queries against Lore `0.15.0`
 - Cross-user ACL check: no access before a grant, read-only repository visibility after a grant

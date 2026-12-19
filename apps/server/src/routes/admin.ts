@@ -1,3 +1,5 @@
+import { invalidateRegistrationCodes } from "../auth/registration-codes.ts";
+import { assertOrganizationOwnerAllowed } from "../organizations.ts";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { X509Certificate } from "node:crypto";
@@ -306,6 +308,7 @@ export const registerAdminRoutes: FastifyPluginAsync = async (app) => {
     }
     await saveSmtpSettings(db, config, settings, true);
     await applySmtpSettings(db, config);
+    if (!config.smtpUrl) await invalidateRegistrationCodes(db);
     await audit(db, {
       actorUserId: admin.id,
       action: "admin.smtp_settings_updated",
@@ -373,6 +376,7 @@ export const registerAdminRoutes: FastifyPluginAsync = async (app) => {
     const admin = await requireAdmin(request);
     const input = parseInput(systemSettingsSchema, request.body);
     await setUserRegistrationEnabled(db, input.userRegistrationEnabled);
+    if (!input.userRegistrationEnabled) await invalidateRegistrationCodes(db);
     await setUserInvitationsEnabled(db, input.userInvitationsEnabled);
     await writeLoginAnnouncement(db, input.loginAnnouncement);
     await writeQuotaSettings(db, {
@@ -481,6 +485,9 @@ export const registerAdminRoutes: FastifyPluginAsync = async (app) => {
     const organizationId = input.organizationId || null;
     if (actor.globalRole !== "admin" && organizationId) {
       throw forbidden("Only administrators can invite users into an organization");
+    }
+    if (organizationId && input.organizationRole === "owner") {
+      await assertOrganizationOwnerAllowed(db);
     }
     await cleanupExpiredInvites();
     const token = randomToken(40);

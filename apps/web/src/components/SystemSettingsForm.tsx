@@ -392,6 +392,9 @@ export function SystemSettingsForm({
                 </label>
               </div>
               <p className="field-hint">{m.regularUserQuotaZeroHint}</p>
+              {quotaSettings.cleanupHours > 0 && (
+                <p className="form-error" role="note">{m.trialCleanupWarning}</p>
+              )}
             </>
           ) : null}
           {quotaSettings.enabled ? (

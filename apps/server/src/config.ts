@@ -1,3 +1,4 @@
+import portal from "../../web/version.json" with { type: "json" };
 import path from "node:path";
 import { z } from "zod";
 
@@ -10,12 +11,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   HOST: z.string().default("0.0.0.0"),
   PORT: z.coerce.number().int().positive().default(4000),
-  PORTAL_VERSION: z.string().default("1.1.4"),
+  PORTAL_VERSION: z.string().default(portal.version),
   APP_PUBLIC_URL: z.string().url().default("http://localhost:3000"),
   API_INTERNAL_URL: z.string().url().default("http://localhost:4000"),
   DATABASE_PATH: z.string().default("./data/local/portal.sqlite"),
   SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
-  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(3_600),
   REPOSITORY_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce
     .number()
@@ -44,6 +45,7 @@ const envSchema = z.object({
   LORE_IMPORT_WORK_DIR: z.string().default("data/local/imports"),
   LORE_IMPORT_MAX_SOURCE_BYTES: z.coerce.number().int().nonnegative().default(0),
   LORE_IMPORT_GIT_USERNAME: z.string().min(1).default("oauth2"),
+  LORE_SKIP_EMPTY_INITIALIZATION: booleanFromEnv,
   INTERNAL_GATEWAY_SECRET_FILE: z
     .string()
     .default("./data/local/run/gateway-internal-secret"),
@@ -98,6 +100,7 @@ export interface AppConfig {
   loreImportWorkDir: string;
   loreImportMaxSourceBytes: number;
   loreImportGitUsername: string;
+  loreSkipEmptyInitialization: boolean;
   internalGatewaySecretFile: string;
   gitPath: string;
   loreTls: boolean;
@@ -163,6 +166,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     loreImportWorkDir: resolveProjectPath(parsed.LORE_IMPORT_WORK_DIR),
     loreImportMaxSourceBytes: parsed.LORE_IMPORT_MAX_SOURCE_BYTES,
     loreImportGitUsername: parsed.LORE_IMPORT_GIT_USERNAME,
+    loreSkipEmptyInitialization: parsed.LORE_SKIP_EMPTY_INITIALIZATION,
     internalGatewaySecretFile: resolveProjectPath(
       parsed.INTERNAL_GATEWAY_SECRET_FILE,
     ),

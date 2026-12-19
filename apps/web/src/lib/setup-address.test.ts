@@ -50,8 +50,8 @@ describe("setup addresses", () => {
       lorePublicUrl: "lore://192.168.1.20:3000",
     });
     expect(deriveUnifiedPublicAddress("192.168.1.20:3000")).toEqual({
-      webPublicUrl: "https://192.168.1.20:3000",
-      lorePublicUrl: "lores://192.168.1.20:3000",
+      webPublicUrl: "http://192.168.1.20:3000",
+      lorePublicUrl: "lore://192.168.1.20:3000",
     });
     expect(toUnifiedSetupAddress("http://localhost:3000")).toBe(
       "localhost:3000",

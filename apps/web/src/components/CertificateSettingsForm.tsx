@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { useI18n } from "../i18n/client";
 import { localizeApiError } from "../i18n/messages";
 import { BrowserTime } from "./BrowserTime";
@@ -187,7 +187,7 @@ export function CertificateSettingsForm({
           <p className="muted">{m.certificateCaDescription}</p>
           <a
             className="button"
-            href="/api/v1/admin/certificate/ca"
+            href={withWebBasePath("/api/v1/admin/certificate/ca")}
             download="Yeomai-Lore-CA.crt"
           >
             {m.certificateCaDownload}

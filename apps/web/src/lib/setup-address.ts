@@ -16,7 +16,7 @@ export function classifySetupAddress(
     parsed = new URL(
       hasScheme
         ? trimmed
-        : `${isLoopbackAddressInput(trimmed) ? "http" : "https"}://${trimmed}`,
+        : `${isLocalOrLanAddressInput(trimmed) ? "http" : "https"}://${trimmed}`,
     );
   } catch {
     return null;
@@ -48,7 +48,7 @@ export function deriveUnifiedPublicAddress(
     const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
     const candidate = hasScheme
       ? trimmed
-      : `${isLoopbackAddressInput(trimmed) ? "http" : "https"}://${trimmed}`;
+      : `${isLocalOrLanAddressInput(trimmed) ? "http" : "https"}://${trimmed}`;
     parsed = new URL(candidate);
   } catch {
     return null;
@@ -79,7 +79,7 @@ export function toUnifiedSetupAddress(webAddress: string): string {
   try {
     const parsed = new URL(webAddress);
     const authority = parsed.host;
-    return parsed.protocol === "http:" && isLoopbackAddressInput(authority)
+    return parsed.protocol === "http:" && isLocalOrLanAddressInput(authority)
       ? authority
       : parsed.protocol === "https:"
         ? authority
@@ -110,15 +110,30 @@ export function deriveLoreAddress(webAddress: string): string {
   }
 }
 
-function isLoopbackAddressInput(value: string): boolean {
+function isLocalOrLanAddressInput(value: string): boolean {
   const bracketed = value.match(/^\[([^\]]+)\]/);
   const host = (
     bracketed?.[1] ?? value.split(":")[0] ?? ""
   ).toLowerCase();
-  if (host === "localhost" || host === "::1") {
+  if (host === "localhost" || host === "::1" || host.endsWith(".local")) {
     return true;
   }
-  return host === "127.0.0.1" || host.startsWith("127.");
+  const octets = host.split(".").map(Number);
+  if (
+    octets.length === 4 &&
+    octets.every(
+      (octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255,
+    )
+  ) {
+    const [a = 0, b = 0] = octets;
+    return (
+      a === 10 ||
+      a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+  return false;
 }
 
 export function needsLoreCertificate(loreAddress: string): boolean {

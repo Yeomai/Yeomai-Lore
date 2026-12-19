@@ -7,8 +7,10 @@ import { useI18n } from "../i18n/client";
 import { localizeApiError } from "../i18n/messages";
 
 export function OrganizationMemberForm({
+  allowOwner,
   organizationId,
 }: {
+  allowOwner: boolean;
   organizationId: string;
 }) {
   const router = useRouter();
@@ -50,7 +52,7 @@ export function OrganizationMemberForm({
       <select name="role" defaultValue="member">
         <option value="member">{messages.common.member}</option>
         <option value="admin">{messages.common.admin}</option>
-        <option value="owner">{messages.common.owner}</option>
+        {allowOwner && <option value="owner">{messages.common.owner}</option>}
       </select>
       <button className="button" disabled={pending}>
         {pending ? m.addingMember : m.addMember}

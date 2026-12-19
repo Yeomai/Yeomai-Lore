@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useI18n } from "../i18n/client";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { localizeApiError } from "../i18n/messages";
 
 export function DeleteAccountCard() {
@@ -22,7 +22,7 @@ export function DeleteAccountCard() {
         method: "DELETE",
         body: JSON.stringify({ confirmation }),
       });
-      window.location.replace("/login?accountDeleted=1");
+      window.location.replace(withWebBasePath("/login?accountDeleted=1"));
     } catch (cause) {
       setError(localizeApiError(cause, messages));
     } finally {

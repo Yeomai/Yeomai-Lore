@@ -1,5 +1,5 @@
-ARG LORE_VERSION=0.15.0
-ARG LORESERVER_DIGEST=sha256:b4b522270062bf6e1e34cd6e7a97b332a9d2fefeafae26c838f4eac32c077d97
+ARG LORE_VERSION=0.16.0
+ARG LORESERVER_DIGEST=sha256:7a2fb1ba6e68f4e1a3dff8583aabf9e345d8d535b75e3517f9043af620b9fbe2
 
 FROM ghcr.io/epicgames/lore/loreserver:${LORE_VERSION}@${LORESERVER_DIGEST} AS lore
 
@@ -43,8 +43,8 @@ RUN pnpm --filter @lore-portal/server build \
 
 FROM node:24-trixie-slim
 
-ARG PORTAL_VERSION=1.1.8
-ARG LORE_VERSION=0.15.0
+ARG PORTAL_VERSION=1.1.9
+ARG LORE_VERSION=0.16.0
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git openssl \

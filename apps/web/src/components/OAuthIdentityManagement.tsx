@@ -28,9 +28,11 @@ export interface ManagedOAuthIdentity {
 
 export function OAuthIdentityManagement({
   identities,
+  repositoryTokenTtlSeconds,
   authUrl,
 }: {
   identities: ManagedOAuthIdentity[];
+  repositoryTokenTtlSeconds: number;
   authUrl: string;
 }) {
   const router = useRouter();
@@ -97,7 +99,11 @@ export function OAuthIdentityManagement({
         ) : (
           <div className="oauth-identity-list">
             {identities.map((identity) => (
-              <OAuthIdentityRow identity={identity} key={identity.id} />
+              <OAuthIdentityRow
+                identity={identity}
+                repositoryTokenTtlSeconds={repositoryTokenTtlSeconds}
+                key={identity.id}
+              />
             ))}
           </div>
         )}
@@ -110,8 +116,10 @@ export function OAuthIdentityManagement({
 
 function OAuthIdentityRow({
   identity,
+  repositoryTokenTtlSeconds,
 }: {
   identity: ManagedOAuthIdentity;
+  repositoryTokenTtlSeconds: number;
 }) {
   const router = useRouter();
   const { locale, messages } = useI18n();
@@ -171,10 +179,15 @@ function OAuthIdentityRow({
           </span>
           <span>
             <BrowserTimeText
-              template={m.oauthAccessExpiresAt}
+              template={m.oauthIdentityExpiresAt}
               value={identity.accessExpiresAt}
               locale={locale}
             />
+          </span>
+          <span>
+            {formatMessage(m.oauthRepositoryTokenExpiresAt, {
+              minutes: Math.ceil(repositoryTokenTtlSeconds / 60),
+            })}
           </span>
           <span>
             <BrowserTimeText

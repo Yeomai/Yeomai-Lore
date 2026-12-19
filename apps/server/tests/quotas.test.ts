@@ -2,20 +2,26 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { newId } from "@lore-portal/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TokenService } from "../src/auth/token-service.ts";
 import { findUserById } from "../src/auth/users.ts";
 import { loadConfig } from "../src/config.ts";
 import { createDatabase } from "../src/db/index.ts";
+import { addOrganizationMember, createOrganization } from "../src/organizations.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { seedInitialAdmin } from "../src/db/seed.ts";
 import {
+  canCreateRepository,
+  canDeleteRepository,
+  registerRepositoryFromLore,
+  repositoryPermission,
   createPendingRepository,
   findRepositoryById,
   markRepositoryStatus,
 } from "../src/repositories.ts";
-import { runRegularRepositoryCleanup } from "../src/regular-repository-cleanup.ts";
-import { writeQuotaSettings } from "../src/quota-settings.ts";
+import { runRegularRepositoryCleanup, startRegularRepositoryCleanup } from "../src/regular-repository-cleanup.ts";
+import { setSystemSetting } from "../src/settings.ts";
+import { DEFAULT_QUOTA_SETTINGS, REGULAR_USER_REPOSITORY_LAST_CLEANUP_AT, writeQuotaSettings } from "../src/quota-settings.ts";
 import {
   assertPersonalRepositoryQuota,
   assertPersonalRepositoryPushQuota,
@@ -31,6 +37,44 @@ describe("regular user quotas", () => {
       const regularId = await insertUser(db, "member");
       await createRepository(db, regularId, "member", "first");
       await createRepository(db, regularId, "member", "second");
+    } finally {
+      await db.end();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("caps existing organization access at read without modifying grants or personal access", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "lore-org-quota-"));
+    const db = createDatabase(path.join(directory, "portal.sqlite"));
+    try {
+      await migrate(db);
+      const adminId = await insertUser(db, "root");
+      await db.query("UPDATE users SET global_role = 'admin' WHERE id = $1", [adminId]);
+      const admin = (await findUserById(db, adminId))!;
+      const user = (await findUserById(db, await insertUser(db, "member")))!;
+      const stranger = (await findUserById(db, await insertUser(db, "other")))!;
+      const org = await createOrganization(db, { actor: admin, slug: "team", name: "Team" });
+      await addOrganizationMember(db, { organizationId: org.id, userId: user.id, role: "admin" });
+      const personal = await createRepository(db, user.id, user.username, "personal");
+      const repo = await createPendingRepository(db, {
+        organizationId: org.id, organizationSlug: org.slug, ownerUserId: null,
+        slug: "shared", userId: user.id, description: "",
+      });
+      for (const enabled of [false, true, false]) {
+        await writeQuotaSettings(db, { ...DEFAULT_QUOTA_SETTINGS, enabled, cleanupHours: 0 });
+        expect(await repositoryPermission(db, user, repo)).toBe(enabled ? "read" : "admin");
+        expect(await repositoryPermission(db, admin, repo)).toBe("admin");
+        expect(await repositoryPermission(db, stranger, repo)).toBeNull();
+        expect(await repositoryPermission(db, user, personal)).toBe("admin");
+        expect(await canCreateRepository(db, user, org.id)).toBe(!enabled);
+        expect(await canDeleteRepository(db, user, repo)).toBe(!enabled);
+        if (enabled) {
+          for (const [repositoryId, name] of [[repo.id, repo.name], [newId(), "team/new"]] as const) {
+            await expect(registerRepositoryFromLore(db, { user, repositoryId, name }))
+              .rejects.toMatchObject({ code: "forbidden" });
+          }
+        }
+      }
     } finally {
       await db.end();
       rmSync(directory, { recursive: true, force: true });
@@ -79,7 +123,7 @@ describe("regular user quotas", () => {
     }
   });
 
-  it("cleans regular user personal repositories only", async () => {
+  it("cleans regular accounts and personal repositories, preserving administrators", async () => {
     const directory = mkdtempSync(path.join(tmpdir(), "lore-cleanup-test-"));
     const db = createDatabase(path.join(directory, "portal.sqlite"));
     const config = loadConfig({
@@ -108,6 +152,7 @@ describe("regular user quotas", () => {
       await markRepositoryStatus(db, regularRepo.id, "active");
       await markRepositoryStatus(db, adminRepo.id, "active");
       const tokens = await TokenService.create(config, db);
+      await writeQuotaSettings(db, { ...DEFAULT_QUOTA_SETTINGS, enabled: true });
       const deleted: string[] = [];
       const result = await runRegularRepositoryCleanup(
         db,
@@ -117,12 +162,68 @@ describe("regular user quotas", () => {
           },
         } as never,
         tokens,
+        { remove: async () => { throw new Error("unexpected import"); } },
       );
-      expect(result).toEqual({ deleted: 1, failed: 0 });
+      expect(result).toEqual({ deleted: 1, failed: 0, accountsDeleted: 1, accountsDeferred: 0 });
+      expect(await findUserById(db, regularId)).toBeNull();
+      expect(await findUserById(db, adminRow.rows[0]!.id)).not.toBeNull();
       expect(deleted).toEqual([regularRepo.id]);
       expect(await findRepositoryById(db, regularRepo.id)).toBeNull();
       expect(await findRepositoryById(db, adminRepo.id)).not.toBeNull();
     } finally {
+      await db.end();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("only cleans on an enabled, due cycle and retains failed and importing owners", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "lore-trial-test-"));
+    const db = createDatabase(path.join(directory, "portal.sqlite"));
+    const config = loadConfig({ NODE_ENV: "test", OIDC_KEY_DIR: path.join(directory, "keys") });
+    let task: ReturnType<typeof startRegularRepositoryCleanup> | undefined;
+    try {
+      await migrate(db);
+      const empty = await insertUser(db, "empty");
+      const owner = await insertUser(db, "owner");
+      const busy = await insertUser(db, "busy");
+      const repo = await createRepository(db, owner, "owner", "personal");
+      const target = await createRepository(db, busy, "busy", "importing");
+      await markRepositoryStatus(db, repo.id, "active");
+      await markRepositoryStatus(db, target.id, "active");
+      await db.query(
+        `INSERT INTO repository_imports
+           (id, actor_user_id, target_repository_id, source_kind, source_value,
+            target_organization_slug, target_slug, status, requested_at)
+         VALUES ($1,$2,$3,'https','https://example.invalid/repo','busy','importing','running',$4)`,
+        [newId(), busy, target.id, new Date().toISOString()],
+      );
+      const tokens = await TokenService.create(config, db);
+      const deleteRepository = vi.fn(async () => { throw new Error("offline"); });
+      const logger = { info: vi.fn(), error: vi.fn() };
+      const overdue = new Date(Date.now() - 25 * 3600000).toISOString();
+      await setSystemSetting(db, REGULAR_USER_REPOSITORY_LAST_CLEANUP_AT, overdue);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      task = startRegularRepositoryCleanup(db, { deleteRepository } as never, tokens, logger, { remove: vi.fn() });
+      for (const [enabled, cleanupHours] of [[false, 24], [true, 0], [true, 48]] as const) {
+        await writeQuotaSettings(db, { ...DEFAULT_QUOTA_SETTINGS, enabled, cleanupHours });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(deleteRepository).not.toHaveBeenCalled();
+        expect(await findUserById(db, empty)).not.toBeNull();
+        expect(await findRepositoryById(db, repo.id)).not.toBeNull();
+      }
+      await writeQuotaSettings(db, { ...DEFAULT_QUOTA_SETTINGS, enabled: true });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await task.stop();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(deleteRepository).toHaveBeenCalledTimes(1);
+      expect(await findUserById(db, empty)).toBeNull();
+      expect(await findUserById(db, owner)).not.toBeNull();
+      expect(await findUserById(db, busy)).not.toBeNull();
+      expect(await findRepositoryById(db, repo.id)).not.toBeNull();
+      expect(await findRepositoryById(db, target.id)).not.toBeNull();
+    } finally {
+      await task?.stop();
+      vi.useRealTimers();
       await db.end();
       rmSync(directory, { recursive: true, force: true });
     }
@@ -266,6 +367,7 @@ describe("regular user quotas", () => {
         details: {
           limit: 5 * 1024 * 1024,
           used: 5 * 1024 * 1024 + 1,
+          reason: "personal_storage_quota_exceeded",
           repositoryId: repository.id,
         },
       });

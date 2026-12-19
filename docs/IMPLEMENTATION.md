@@ -6,7 +6,7 @@
 
 - pnpm monorepo with Next.js, Fastify, shared contracts, SQLite, and a local Lore deployment.
 - First-run setup page for the initial administrator, Web/Lore addresses, registration policy, and optional Lore TLS certificate.
-- Pinned Lore Server `0.15.0`.
+- Pinned Lore Server `0.16.0`.
 - Single-file SQLite storage with WAL, OIDC key, Lore data, and generated internal TLS certificates.
 - Health endpoint, origin checks on cookie mutations, rate limiting, security headers, and graceful shutdown.
 

@@ -4,6 +4,7 @@ import {
   AppError,
   bytesToUuid,
   permissionSatisfies,
+  resourceForRepository,
   uuidToBytes,
   type SessionUser,
 } from "@lore-portal/shared";
@@ -18,6 +19,7 @@ import {
   listAccessibleRepositories,
   markRepositoryStatus,
   registerRepositoryFromLore,
+  renameRepositoryFromLore,
   repositoryPermission,
   updateRepositoryDefaultBranch,
 } from "../repositories.ts";
@@ -236,6 +238,29 @@ export async function startRegistryGrpcServer(input: {
           if (repository.status === "pending") {
             void activateRegisteredRepository(repository.id, user);
           }
+        } catch (error) {
+          callback(grpcStatus(error));
+        }
+      },
+
+      repositoryRename: async (
+        call: grpc.ServerUnaryCall<any, any>,
+        callback: grpc.sendUnaryData<any>,
+      ) => {
+        try {
+          const { user, payload } = await oauth.verifyBearerContext(
+            authorizationHeader(call.metadata),
+          );
+          const id = bytesToUuid(call.request.id);
+          const grants = payload.resources;
+          if (grants !== undefined && !(Array.isArray(grants) && grants.some(
+            (grant) => grant?.resource_id === resourceForRepository(id) &&
+              Array.isArray(grant.permission) && grant.permission.includes("admin"),
+          ))) {
+            throw new AppError("forbidden", 403, "Repository rename permission denied");
+          }
+          await renameRepositoryFromLore(db, user, id, call.request.name);
+          callback(null, {});
         } catch (error) {
           callback(grpcStatus(error));
         }

@@ -90,6 +90,7 @@ const regularRepositoryCleanup = startRegularRepositoryCleanup(
   lore,
   tokens,
   app.log,
+  imports,
 );
 
 let shuttingDown = false;

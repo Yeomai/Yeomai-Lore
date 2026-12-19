@@ -60,7 +60,39 @@ describe("TokenService", () => {
     expect(claims.root_domains).toEqual(["lore.example.com"]);
     expect(claims.iss).toBe("http://localhost:3000");
     expect(claims.aud).toBe("lore-portal");
+    expect(claims.exp! - claims.iat!).toBe(3_600);
+    expect(claims.resources).toBeUndefined();
     expect(claims.oauth_epoch).toBe(0);
+  });
+
+  it.each([
+    ["development", "localhost", "localhost", ["localhost", "127.0.0.1"]],
+    ["development", "127.0.0.1", "127.0.0.1", ["localhost", "127.0.0.1"]],
+    ["development", "portal.example.com", "localhost", ["localhost"]],
+    ["development", "localhost", "lore.example.com", ["lore.example.com"]],
+    ["production", "localhost", "localhost", ["localhost"]],
+    ["production", "localhost", "127.0.0.1", ["127.0.0.1"]],
+    ["production", "portal.example.com", "lore.example.com", ["lore.example.com"]],
+  ] as const)("checks login and repository hosts in %s with portal %s and Lore %s", async (
+    nodeEnv, portalHost, loreHost, expected,
+  ) => {
+    const service = await TokenService.create({
+      ...config,
+      nodeEnv,
+      publicUrl: `http://${portalHost}:3000`,
+      lorePublicUrl: `lore://${loreHost}:3000`,
+    }, db);
+    const repositoryId = "019be4b0-1736-7a42-9f77-46d000000002";
+    const login = await service.signLoginToken(user);
+    const repository = await service.signRepositoryToken({
+      user,
+      repositoryId,
+      resource: `urc-${repositoryId.replaceAll("-", "")}`,
+      actions: ["read"],
+    });
+    for (const token of [login, repository]) {
+      expect((await service.verify(token)).payload.root_domains).toEqual(expected);
+    }
   });
 
   it("scopes a token to one repository action set", async () => {
@@ -82,6 +114,7 @@ describe("TokenService", () => {
         permission: ["read", "write"],
       },
     ]);
+    expect(verified.payload.exp! - verified.payload.iat!).toBe(600);
   });
 
   it("publishes only public RSA signing material", () => {

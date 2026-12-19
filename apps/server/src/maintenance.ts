@@ -35,6 +35,9 @@ export async function runMaintenanceCleanup(
   const monthAgo = new Date(now.getTime() - 30 * DAY_MS).toISOString();
 
   return withTransaction(db, async (client) => {
+    await client.query("DELETE FROM registration_codes WHERE requested_at <= $1", [
+      new Date(now.getTime() - HOUR_MS).toISOString(),
+    ]);
     const sessions = await client.query(
       `DELETE FROM sessions
         WHERE expires_at < $1

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { useI18n } from "../i18n/client";
 import { localizeApiError } from "../i18n/messages";
 
@@ -25,7 +25,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
           password: form.get("password"),
         }),
       });
-      window.location.replace(nextPath);
+      window.location.replace(withWebBasePath(nextPath));
     } catch (cause) {
       setError(localizeApiError(cause, messages));
     } finally {
@@ -37,7 +37,7 @@ export function LoginForm({ nextPath = "/dashboard" }: { nextPath?: string }) {
     <form
       className="stack"
       method="post"
-      action="/login/submit"
+      action={withWebBasePath("/login/submit")}
       onSubmit={submit}
     >
       <input name="next" type="hidden" value={nextPath} />

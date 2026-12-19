@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import type {
   BranchSummary,
@@ -9,6 +9,7 @@ import type {
   TreeNodeSummary,
 } from "@lore-portal/shared";
 import {
+  ApiRequestError,
   isServiceReady,
   requirePageUser,
   serverApi,
@@ -16,6 +17,7 @@ import {
 } from "../../../../lib/api";
 import { getI18n } from "../../../../i18n/server";
 import type { Messages } from "../../../../i18n/messages";
+import { DiffPatch } from "../../../../components/DiffPatch";
 import { CopyButton } from "../../../../components/CopyButton";
 import { BrowserTime } from "../../../../components/BrowserTime";
 import { formatLoreAddress } from "../../../../lib/lore-url";
@@ -100,17 +102,20 @@ export default async function RepositoryPage({
   const query = await searchParams;
   const basePath = `/api/v1/repos/${encodeURIComponent(route.organizationSlug)}/${encodeURIComponent(route.repositorySlug)}`;
   const pagePath = `/r/${route.organizationSlug}/${route.repositorySlug}`;
-  const [repositoryResponse, branchesResponse, tagsResponse, meta] =
+  // A renamed repository can release its old URL to a different repository.
+  const { repository, permission } = await serverApi<{ repository: RepositoryRecord; permission: "read" | "write" | "admin" }>(basePath)
+    .catch((error: unknown) => {
+      if (error instanceof ApiRequestError && error.status === 404) notFound();
+      throw error;
+    });
+  const cacheScope = `${user.id}:${repository.id}`;
+  const [branchesResponse, tagsResponse, meta] =
     await Promise.all([
-      cachedValue(`repository:${user.id}:${basePath}`, 600_000, () =>
-        serverApi<{ repository: RepositoryRecord }>(basePath),
-        { force: forceRefresh },
-      ),
-      cachedValue(`branches:${user.id}:${basePath}`, 600_000, () =>
+      cachedValue(`branches:${cacheScope}:${basePath}`, 600_000, () =>
         serverApi<{ branches: BranchSummary[] }>(`${basePath}/branches`),
         { force: forceRefresh },
       ),
-      cachedValue(`tags:${user.id}:${basePath}`, 600_000, () =>
+      cachedValue(`tags:${cacheScope}:${basePath}`, 600_000, () =>
         serverApi<{ tags: RepositoryTag[] }>(`${basePath}/tags`),
         { force: forceRefresh },
       ),
@@ -119,14 +124,18 @@ export default async function RepositoryPage({
         { force: forceRefresh },
       ),
     ]);
-  const repository = repositoryResponse.repository;
   const branches = branchesResponse.branches;
+  const liveBranches = branches.filter((branch) => !branch.deleted);
   const tags = tagsResponse.tags;
-  const branchRows = buildBranchRows(branches, repository.defaultBranchId);
+  const branchRows = buildBranchRows(
+    liveBranches,
+    repository.defaultBranchId,
+  );
   const selectedBranch =
     one(query.branch) ??
-    branches.find((branch) => branch.id === repository.defaultBranchId)?.name ??
-    branches[0]?.name ??
+    liveBranches.find((branch) => branch.id === repository.defaultBranchId)
+      ?.name ??
+    liveBranches[0]?.name ??
     repository.defaultBranchName;
   const requestedView = one(query.view);
   const mode =
@@ -149,13 +158,13 @@ export default async function RepositoryPage({
     branch: selectedBranch,
   })}`;
   const revisionsResponse = await cachedValue(
-    `revisions:${user.id}:${revisionPath}`,
+    `revisions:${cacheScope}:${revisionPath}`,
     600_000,
     () =>
       serverApi<{
         revisions: RevisionSummary[];
       }>(revisionPath),
-    { force: forceRefresh },
+    { force: forceRefresh || (mode === "diff" && (!query.from || !query.to)) },
   );
   const revisions = revisionsResponse.revisions;
   const selectedRevisionIndex = Math.max(
@@ -174,7 +183,7 @@ export default async function RepositoryPage({
   const treeResponse =
     mode === "tree" && revisions.length > 0
       ? await cachedValue(
-          `tree:${user.id}:${basePath}:${selectedBranch}:${currentPath}`,
+          `tree:${cacheScope}:${basePath}:${selectedBranch}:${currentPath}`,
           600_000,
           () =>
             serverApi<{ nodes: TreeNodeSummary[] }>(
@@ -196,7 +205,7 @@ export default async function RepositoryPage({
       : undefined;
   const readmePreview = readmeNode
     ? await cachedValue(
-        `readme:${user.id}:${basePath}:${selectedBranch}:${readmeNode.path}`,
+        `readme:${cacheScope}:${basePath}:${selectedBranch}:${readmeNode.path}`,
         600_000,
         () => loadFilePreview(basePath, selectedBranch, readmeNode.path),
         { force: forceRefresh },
@@ -247,7 +256,7 @@ export default async function RepositoryPage({
   const treeFilePath = mode === "tree" ? selectedFile : undefined;
   const filePreview = treeFilePath
     ? await cachedValue(
-        `preview:${user.id}:${basePath}:${selectedBranch}:${treeFilePath}`,
+        `preview:${cacheScope}:${basePath}:${selectedBranch}:${treeFilePath}`,
         600_000,
         () => loadFilePreview(basePath, selectedBranch, treeFilePath),
         { force: forceRefresh },
@@ -287,7 +296,7 @@ export default async function RepositoryPage({
               </summary>
               <div className="repo-dropdown-menu branch-dropdown-menu">
                 <span className="repo-menu-label">{m.branches}</span>
-                {branches.length === 0 ? (
+                {liveBranches.length === 0 ? (
                   <span className="muted">
                     {repository.defaultBranchName}
                   </span>
@@ -327,13 +336,23 @@ export default async function RepositoryPage({
             </details>
             <div className="repo-ref-counts">
               <BranchGraph
+                canWrite={permission !== "read"}
                 basePath={basePath}
+                viewMode={mode}
                 branches={branches}
                 currentBranch={selectedBranch}
+                widenedGapAfterRevisionNumbers={
+                  repository.organizationSlug === "admin" &&
+                  repository.slug === "lore-client" &&
+                  selectedBranch === "main"
+                    ? [13, 38, 63, 88, 125, 234]
+                    : undefined
+                }
+                defaultBranchId={repository.defaultBranchId}
                 locale={locale}
                 labels={{
                   title: m.branchGraph,
-                  trigger: branches.length === 1 ? m.branch : m.branches,
+                  trigger: liveBranches.length === 1 ? m.branch : m.branches,
                   close: messages.common.close,
                   loading: m.branchGraphLoading,
                   empty: m.branchGraphEmpty,
@@ -341,6 +360,21 @@ export default async function RepositoryPage({
                   zoomIn: m.zoomIn,
                   zoomOut: m.zoomOut,
                   fit: m.fitGraph,
+                  explorerTitle: m.branchExplorer,
+                  reload: m.reloadBranches,
+                  newBranch: m.newBranch,
+                  parentBranch: m.parentBranch,
+                  branchName: m.branchName,
+                  create: m.createBranch,
+                  cancel: messages.common.cancel,
+                  archive: m.archiveBranch,
+                  archived: m.archivedBranches,
+                  restore: m.restoreBranch,
+                  switch: m.switchBranch,
+                  defaultBranch: messages.common.defaultBranch,
+                  currentBranch: m.currentBranch,
+                  expandBranch: m.expandBranch,
+                  collapseBranch: m.collapseBranch,
                 }}
               />
               <Link
@@ -1233,15 +1267,25 @@ function DiffContent({
         <>
           <div className="diff-summary">
             <strong>{selectedFile}</strong>
-            <span className="added">+{textDiff.linesAdded}</span>
-            <span className="removed">−{textDiff.linesDeleted}</span>
+            {!textDiff.binary && !textDiff.truncated && (
+              <>
+                <span className="added">+{textDiff.linesAdded}</span>
+                <span className="removed">−{textDiff.linesDeleted}</span>
+              </>
+            )}
           </div>
           {textDiff.binary ? (
             <p className="empty-cell">{m.binaryDiff}</p>
           ) : textDiff.truncated ? (
             <p className="empty-cell">{m.largeDiff}</p>
+          ) : textDiff.text ? (
+            <DiffPatch
+              key={JSON.stringify([selectedFile, textDiff.from, textDiff.to])}
+              text={textDiff.text}
+              more={m.moreDiff}
+            />
           ) : (
-            <pre className="diff-text">{colorDiff(textDiff.text)}</pre>
+            <p className="empty-cell">{m.emptyDiff}</p>
           )}
         </>
       ) : (
@@ -1318,24 +1362,6 @@ function DiffFileTree({
       )}
     </>
   );
-}
-
-function colorDiff(text: string): React.ReactNode {
-  return text.replace(/\r\n?/g, "\n").split("\n").map((line, index) => {
-    const className = line.startsWith("+")
-      ? "diff-add"
-      : line.startsWith("-")
-        ? "diff-del"
-        : line.startsWith("@@")
-          ? "diff-hunk"
-          : undefined;
-    return (
-      <span className={className} key={`${index}:${line.slice(0, 16)}`}>
-        {line}
-        {"\n"}
-      </span>
-    );
-  });
 }
 
 const MAX_TEXT_PREVIEW_BYTES = 2 * 1024 * 1024;

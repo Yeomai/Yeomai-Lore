@@ -78,6 +78,7 @@ describe("repository file index", () => {
           treeCalls += 1;
           expect(input.includeLastRevision).toBe(false);
           return [
+            { path: "linked-repo", type: "link" },
             { path: "docs", type: "directory" },
             { path: "docs/guide.md", type: "file" },
             { path: "src", type: "directory" },

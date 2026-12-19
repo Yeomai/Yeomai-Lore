@@ -14,6 +14,7 @@ import {
   LORE_REMOTE_BRANCH_LIST_ARGS,
   loreBranchSwitchArgs,
   loreCommandEnvironment,
+  loreStageTargets,
   parseGitNameStatus,
   RepositoryImportService,
   shouldPublishImportedBranchTip,
@@ -22,11 +23,60 @@ import {
 } from "../src/imports/service.ts";
 
 describe("Git import support", () => {
+  it("resolves incremental stage targets from the manifest directory", () => {
+    const workspace = path.resolve("job", "workspace");
+    const targets = path.resolve("job", "changed-paths.txt");
+    const lines = loreStageTargets(workspace, targets, [
+      { status: "A", path: "src/new file" },
+      { status: "M", path: "文档.md" },
+      { status: "D", path: "deleted" },
+      { status: "R100", oldPath: "old", path: "new" },
+      { status: "M", path: "new" },
+      { status: "A", path: ".lore/config" },
+    ]);
+    expect(lines.map((line) => path.resolve(path.dirname(targets), line)))
+      .toEqual(["src/new file", "文档.md", "deleted", "old", "new"]
+        .map((file) => path.join(workspace, file)));
+  });
+
+  it.each(["../outside", "file\nother", "file\rother"])(
+    "rejects unsafe stage target %j",
+    (file) => {
+      expect(() => loreStageTargets("job/workspace", "job/targets", [
+        { status: "A", path: file },
+      ])).toThrow();
+    },
+  );
+
   it("lists remote branches when preparing Lore import branches", () => {
     expect(LORE_REMOTE_BRANCH_LIST_ARGS).toEqual([
       "branch",
       "list",
       "--remote",
+    ]);
+  });
+
+  it("publishes a local merged tip without recreating it from main", async () => {
+    const service = new RepositoryImportService(
+      loadConfig({ NODE_ENV: "test" }),
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const commands: string[][] = [];
+    service["command"] = async (_job, _executable, args) => {
+      commands.push(args);
+      return { stdout: "", stderr: "" };
+    };
+    const signature = "a".repeat(64);
+    await service["ensureImportedBranchTip"](
+      "job", "workspace", "feature",
+      { signature, branch: "git-import-temp" },
+      "identity", "access", new AbortController().signal,
+    );
+    expect(commands).toEqual([
+      loreBranchSwitchArgs("feature", signature),
+      ["push", "feature"],
     ]);
   });
 

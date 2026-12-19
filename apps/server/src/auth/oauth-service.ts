@@ -85,6 +85,7 @@ export interface TokenResponse {
   token_type: "Bearer";
   expires_in: number;
   refresh_token?: string;
+  refresh_token_expires_in?: number;
   scope?: string;
   issued_token_type?: string;
 }
@@ -537,6 +538,9 @@ export class OAuthService {
     }
     const refreshToken = randomToken(48);
     const refreshTokenHash = hashToken(refreshToken);
+    const refreshExpiresAt =
+      options.refreshExpiresAt ??
+      isoAfterSeconds(this.config.refreshTokenTtlSeconds);
     await withTransaction(this.db, async (client) => {
       if (options.deviceId) {
         await revokeRefreshTokensForDevice(client, options.deviceId);
@@ -552,8 +556,7 @@ export class OAuthService {
           user.id,
           clientId,
           scope,
-          options.refreshExpiresAt ??
-            isoAfterSeconds(this.config.refreshTokenTtlSeconds),
+          refreshExpiresAt,
           sessionStartedAt,
         ],
       );
@@ -569,6 +572,10 @@ export class OAuthService {
       token_type: "Bearer",
       expires_in: this.config.accessTokenTtlSeconds,
       refresh_token: refreshToken,
+      refresh_token_expires_in: Math.max(
+        0,
+        Math.ceil((Date.parse(refreshExpiresAt) - Date.now()) / 1000),
+      ),
       scope,
     };
   }

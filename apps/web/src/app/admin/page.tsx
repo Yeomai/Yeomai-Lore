@@ -50,6 +50,7 @@ interface OrganizationWithMembers extends Organization {
   members: Member[];
 }
 interface Member {
+  globalRole: string;
   userId: string;
   username: string;
   email: string;
@@ -164,6 +165,7 @@ export default async function AdminPage({
   const meta = await serverApi<{
     webPublicUrl: string;
     loreRemoteUrl: string;
+    regularUserQuotaEnabled: boolean;
     userInvitationsEnabled: boolean;
     loreVersion: string;
   }>("/api/v1/meta");
@@ -218,14 +220,13 @@ export default async function AdminPage({
           await serverApi<{ invites: Invite[] }>("/api/v1/admin/invites")
         ).invites
       : [];
-  const oauthIdentities =
+  const oauthIdentityData =
     section === "oauthIdentities"
-      ? (
-          await serverApi<{ identities: ManagedOAuthIdentity[] }>(
-            "/api/v1/auth/oauth-identities",
-          )
-        ).identities
-      : [];
+      ? await serverApi<{
+          identities: ManagedOAuthIdentity[];
+          repositoryTokenTtlSeconds: number;
+        }>("/api/v1/auth/oauth-identities")
+      : { identities: [], repositoryTokenTtlSeconds: 0 };
   const repositoryRows =
     section === "repositories"
       ? (
@@ -334,17 +335,22 @@ export default async function AdminPage({
               locale={locale}
               messages={messages}
               canChooseOrganization={isAdmin}
+              allowOwner={!meta.regularUserQuotaEnabled}
             />
           ) : null}
           {section === "oauthIdentities" ? (
             <OAuthIdentityManagement
-              identities={oauthIdentities}
+              identities={oauthIdentityData.identities}
+              repositoryTokenTtlSeconds={
+                oauthIdentityData.repositoryTokenTtlSeconds
+              }
               authUrl={meta.webPublicUrl}
             />
           ) : null}
           {section === "organizations" ? (
             <OrganizationsPanel
               organizations={organizationsWithMembers}
+              restrictOwner={meta.regularUserQuotaEnabled}
               currentUserId={user.id}
               messages={messages}
             />
@@ -360,7 +366,7 @@ export default async function AdminPage({
               />
             ) : (
               <PersonalRepositoriesPanel
-                organizations={organizations}
+                organizations={meta.regularUserQuotaEnabled ? [] : organizations}
                 repositories={repositories}
                 currentUserId={user.id}
                 username={user.username}
@@ -801,12 +807,14 @@ function InvitationsPanel({
   invites,
   locale,
   messages,
+  allowOwner,
   canChooseOrganization,
 }: {
   organizations: Organization[];
   invites: Invite[];
   locale: string;
   messages: Messages;
+  allowOwner: boolean;
   canChooseOrganization: boolean;
 }) {
   const m = messages.admin;
@@ -816,6 +824,7 @@ function InvitationsPanel({
       <section className="panel">
         <h2>{m.inviteUser}</h2>
         <InviteForm
+          allowOwner={allowOwner}
           organizations={availableOrganizations.map((org) => ({
             id: org.id,
             name: org.name,
@@ -882,10 +891,12 @@ function InvitationsPanel({
 }
 
 function OrganizationsPanel({
+  restrictOwner,
   organizations,
   currentUserId,
   messages,
 }: {
+  restrictOwner: boolean;
   organizations: OrganizationWithMembers[];
   currentUserId: string;
   messages: Messages;
@@ -915,7 +926,12 @@ function OrganizationsPanel({
                   {roleLabel(organization.role, messages)}
                 </span>
                 <OrganizationActions
-                  organization={organization}
+                  organization={{
+                    ...organization,
+                    members: organization.members.filter(
+                      (member) => !restrictOwner || member.globalRole === "admin",
+                    ),
+                  }}
                   currentUserId={currentUserId}
                 />
               </div>
@@ -952,7 +968,7 @@ function OrganizationsPanel({
                 </table>
               </div>
             )}
-            <OrganizationMemberForm organizationId={organization.id} />
+            <OrganizationMemberForm allowOwner={!restrictOwner} organizationId={organization.id} />
           </section>
         ))
       )}

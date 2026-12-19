@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { clientApi } from "../lib/client-api";
+import { clientApi, withWebBasePath } from "../lib/client-api";
 import { useI18n } from "../i18n/client";
 import { formatMessage, localizeApiError } from "../i18n/messages";
 import {
@@ -125,7 +125,7 @@ export function SetupForm({ defaults }: { defaults: SetupDefaults }) {
         <p>
           {restartRequired ? m.restartDescription : m.completedDescription}
         </p>
-        <a className="button primary" href="/login">
+        <a className="button primary" href={withWebBasePath("/login")}>
           {m.goDashboard}
         </a>
         {error ? (

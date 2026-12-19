@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/client";
+import { withWebBasePath } from "../lib/web-base-path";
 import versionInfo from "../../version.json";
 
 export function UserMenu({
@@ -48,14 +49,14 @@ export function UserMenu({
         title={displayName}
         onClick={() => setOpen((current) => !current)}
       >
-        <img src="/user.png" alt="" aria-hidden="true" />
+        <img src={withWebBasePath("/user.png")} alt="" aria-hidden="true" />
       </button>
       <div className="user-menu-panel">
         <div className="user-menu-identity">
           <strong>{displayName}</strong>
           <small>{email}</small>
         </div>
-        <form action="/logout" method="post">
+        <form action={withWebBasePath("/logout")} method="post">
           <button className="user-menu-sign-out" type="submit">
             {messages.common.signOut}
           </button>

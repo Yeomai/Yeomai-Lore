@@ -163,9 +163,10 @@ export const registerOrganizationRoutes: FastifyPluginAsync = async (app) => {
       username: string;
       email: string;
       display_name: string;
+      global_role: string;
       role: string;
     }>(
-      `SELECT u.id AS user_id, u.username, u.email, u.display_name, om.role
+      `SELECT u.id AS user_id, u.username, u.email, u.display_name, u.global_role, om.role
          FROM organization_members om
          JOIN users u ON u.id = om.user_id
         WHERE om.organization_id = $1
@@ -178,6 +179,7 @@ export const registerOrganizationRoutes: FastifyPluginAsync = async (app) => {
         username: row.username,
         email: row.email,
         displayName: row.display_name,
+        globalRole: row.global_role,
         role: row.role,
       })),
     };

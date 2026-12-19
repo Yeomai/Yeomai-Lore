@@ -23,6 +23,7 @@ let pushCheckSecret = "gateway-test-secret-".padEnd(48, "x");
 let pushCheckRequests = [];
 let loreRequests = [];
 let tempDirectory;
+let gatewaySocket;
 
 before(async () => {
   const web = http.createServer((request, response) => {
@@ -52,6 +53,11 @@ before(async () => {
   servers.push(lore);
 
   const checkApi = http.createServer((request, response) => {
+    if (request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ apiPath: request.url }));
+      return;
+    }
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));
     request.on("end", () => {
@@ -62,12 +68,18 @@ before(async () => {
         response.end(JSON.stringify({ error: { message: "denied" } }));
         return;
       }
+      if (pushCheckMode === "conflict") {
+        response.writeHead(409, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "Other conflict" } }));
+        return;
+      }
       if (pushCheckMode === "deny") {
         response.writeHead(409, { "content-type": "application/json" });
         response.end(
           JSON.stringify({
             error: {
               message: "Pushing this revision would exceed the storage limit",
+              details: { reason: "personal_storage_quota_exceeded" },
             },
           }),
         );
@@ -81,6 +93,7 @@ before(async () => {
   servers.push(checkApi);
 
   tempDirectory = mkdtempSync(path.join(tmpdir(), "gateway-push-test-"));
+  gatewaySocket = path.join(tempDirectory, "app.sock");
   const secretFile = path.join(tempDirectory, "secret");
   writeFileSync(secretFile, `${pushCheckSecret}\n`);
 
@@ -101,6 +114,7 @@ before(async () => {
     loreQuicInternalUrl: `127.0.0.1:${quicPort}`,
     apiInternalUrl: `http://127.0.0.1:${apiPort}`,
     pushCheckSecretFile: secretFile,
+    unifiedGatewaySocket: gatewaySocket,
     udpIdleTimeoutMs: 1_000,
   });
 });
@@ -132,6 +146,25 @@ test("accepts browser HTTP on IPv6 localhost", async () => {
   const response = await fetch(`http://[::1]:${gateway.port}/login`);
   assert.equal(response.status, 200);
   assert.equal(await response.text(), "web:/login");
+});
+
+test("routes the fnOS unified gateway over its Unix socket", async () => {
+  const response = await requestUnix(
+    gatewaySocket,
+    "/app/yeomai-lore/login",
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.body, "web:/app/yeomai-lore/login");
+});
+
+test("routes public API discovery to the API backend", async () => {
+  const response = await fetch(
+    `http://127.0.0.1:${gateway.port}/.well-known/openid-configuration`,
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    apiPath: "/.well-known/openid-configuration",
+  });
 });
 
 test("routes Lore gRPC over the same TCP port", async () => {
@@ -201,13 +234,23 @@ test("rejects BranchPush when the quota check denies it", async () => {
     grpcFrame(branchPushMessage()),
   );
   assert.equal(response.status, 200);
-  assert.equal(response.headers["grpc-status"], "8");
+  assert.equal(response.headers["grpc-status"], "11");
   assert.match(
     decodeURIComponent(response.headers["grpc-message"]),
     /exceed the storage limit/,
   );
   assert.equal(pushCheckRequests.length, 1);
   assert.equal(loreRequests.length, 0);
+});
+
+test("keeps the existing gRPC status for unrelated conflicts", async () => {
+  pushCheckMode = "conflict";
+  const response = await callGrpc(
+    "/lore.revision.v1.RevisionService/BranchPush",
+    grpcFrame(branchPushMessage()),
+  );
+  assert.equal(response.headers["grpc-status"], "8");
+  pushCheckMode = "allow";
 });
 
 test("routes QUIC UDP through the same public port", async () => {
@@ -247,6 +290,30 @@ function listen(server) {
       server.off("error", reject);
       resolve(server.address().port);
     });
+  });
+}
+
+function requestUnix(socketPath, requestPath) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      {
+        socketPath,
+        path: requestPath,
+        method: "GET",
+      },
+      (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => {
+          body += chunk;
+        });
+        response.on("end", () => {
+          resolve({ status: response.statusCode, body });
+        });
+      },
+    );
+    request.on("error", reject);
+    request.end();
   });
 }
 

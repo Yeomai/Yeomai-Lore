@@ -130,7 +130,7 @@ Windows 用户可以双击 `start.bat` 启动项目，双击 `stop.bat` 停止�
 `lore://localhost:3000`。两者共用主机名和端口；生产环境使用 `lores://`
 时需要填写匹配的公钥证书和私钥。日志位于 `data/local/logs/`。
 
-项目固定使用 Lore `0.15.0`。包装脚本会下载发布版可执行文件，而不是将平台相关二进制提交到仓库：
+项目固定使用 Lore `0.16.0`。包装脚本会下载发布版可执行文件，而不是将平台相关二进制提交到仓库：
 
 ```bash
 ./scripts/lore --version
@@ -170,8 +170,10 @@ printf 'hello\n' > README.md
 
 - 一个 OAuth 身份会话对应一台已认证设备上的一个用户，其 Refresh Token 由该设备访问的所有仓库共用。
 - 每次新的 Device Flow 都必须由浏览器显式批准。服务端不会根据 IP 或 User-Agent 推断同一设备并自动批准。
-- 新的 OAuth 身份会话初始 Refresh Token 有效期为 90 天；Access Token 续期使用该 Refresh Token，不会重新发起 Device Flow。
-- 普通 Access Token 刷新只轮换 Refresh Token，不会把它恢复为完整有效期。身份会话从首次认证起最多只能延长到 3 年。
+- 新的 OAuth 身份会话初始 Identity Token 有效期为 60 分钟，Refresh Token 有效期为 90 天；Identity Token 续期使用 Refresh Token，不会重新发起 Device Flow。
+- 每个仓库通过 RFC 8693 Token Exchange 单独获得有效期 10 分钟的 Access Token。仓库级 Access Token 与设备 Identity Token 是两种不同凭据。
+- 上述双令牌区分仅在 Lore 启用 Token Exchange 时成立。如果部署没有启用令牌交换，Lore 可以直接使用登录时签发的 `access_token` 访问仓库，此时同一枚令牌同时承担身份认证和仓库访问两种用途。
+- 普通 Identity Token 刷新只轮换 Refresh Token，不会把它恢复为完整有效期。身份会话从首次认证起最多只能延长到 3 年。
 - 新设备、被撤销的 OAuth 身份或无法唯一确定的设备身份仍需要审批。
 - 设备审批状态接口是只读公开接口，不要求网页登录。重复打开同一审批链接只会显示现有结果，不会再次发起审批。
 - Device Flow 仍处于 `pending` 时，未登录的浏览器需要先登录，之后才显示批准和拒绝按钮。批准与拒绝操作仍然受网页登录保护。
@@ -244,7 +246,7 @@ docker compose build
 docker compose up -d
 ```
 
-门户 Web、API 和 Lore Server 打包在 `yeomai-lore-web` 单一应用镜像中；Lore Server 二进制在构建时直接从官方 `ghcr.io/epicgames/lore/loreserver:0.15.0` 镜像提取。SQLite 面向单节点门户；未来多节点部署应改用网络数据库。
+门户 Web、API 和 Lore Server 打包在 `yeomai-lore-web` 单一应用镜像中；Lore Server 二进制在构建时直接从官方 `ghcr.io/epicgames/lore/loreserver:0.16.0` 镜像提取。SQLite 面向单节点门户；未来多节点部署应改用网络数据库。
 
 应用版本和内置 Lore 版本统一声明在 `apps/web/version.json`，发布同步流程见
 [docs/RELEASING.md](docs/RELEASING.md)。镜像内包含
@@ -324,10 +326,12 @@ pnpm run run:docker
 
 ## 当前边界
 
-- Lore 尚未达到 1.0。项目固定使用 `0.15.0`；升级前必须运行协议和认证回归测试。
+- Lore 尚未达到 1.0。项目固定使用 `0.16.0`；升级前必须运行协议和认证回归测试。
 - 原生本地配置为单节点模式并使用本地 Lore 存储，不具备高可用能力。
-- 可以在安装引导中配置 SMTP，密码会加密后保存到 SQLite。未配置 SMTP 时，邀请和密码重置链接会写入 API 日志，仅适合本地测试。
-- 固定版本的 Lore Server 尚未实现 `ThinClient.ContentDiff`。门户在 API 中基于 Lore Blob 计算有大小限制的文本差异；二进制文件和大于 2 MiB 的文件不会生成文本差异。
+- 开启 SMTP 时，自主注册须输入发送至注册邮箱的 6 位验证码。验证码 10 分钟内有效，最多尝试 5 次，重新申请后旧码失效。关闭 SMTP 时可直接注册，邮箱保留未验证状态。
+- 可以在管理后台配置 SMTP，密码会加密后保存到 SQLite。未配置 SMTP 时，邀请和密码重置链接会写入 API 日志，仅适合本地测试。
+- 个人仓库所有者、组织所有者及管理员可在仓库卡片菜单重命名。CLI 使用同一命名空间下的完整名称 `namespace/new-slug`。仓库 ID 不变，已保存的链接需要更新。
+- 双修订文件比较通过临时裸克隆运行 Lore CLI `revision diff --file-diff`，补丁上限为 4 MiB。首次修订或原生补丁不可用时回退到 Blob 比较，每侧输入上限 2 MiB。二进制文件不展示文本补丁。
 - Git 导入是初始单节点实现。可恢复导入、私有 Git 凭据、持续 Git 同步、在线编辑、变更请求、Issue、Wiki、Release、搜索、项目、包注册表、Webhook、TOTP 和完整生产加固仍属于后续阶段。
 - 本地内部 gRPC 和 Lore QUIC 共用持久化的开发证书；`lore://` 会跳过服务端证书验证。生产环境必须换用域名证书、安装 CA 并使用 `lores://`。
 
@@ -339,6 +343,7 @@ pnpm run run:docker
 - `pnpm test`
 - `pnpm test:gateway`
 - `pnpm --filter @lore-portal/web build`
+- Lore 0.16.0 在 0.15.0 存储副本上的克隆、推送、链接挂载、Git 合并导入、Blob 内容和文本差异查询
 - 官方 Lore CLI `0.15.0` 的设备登录、仓库克隆、暂存、提交和推送
 - 门户针对 Lore `0.15.0` 的分支、修订、文件树、Blob 和文本差异查询
 - 跨用户 ACL 检查：授权前不可访问，授权后仓库只读可见

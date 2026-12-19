@@ -1,3 +1,4 @@
+import { assertOrganizationOwnerAllowed } from "../organizations.ts";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import {
@@ -8,8 +9,14 @@ import {
   notFound,
   unauthorized,
 } from "@lore-portal/shared";
+import {
+  consumeRegistrationCode,
+  sendRegistrationCode,
+  verifyRegistrationCode,
+} from "../auth/registration-codes.ts";
 import { hashPassword, verifyPassword } from "../auth/password.ts";
 import {
+  deleteAccountRecords,
   findAuthenticatedUser,
   findUserById,
   findUserByUsername,
@@ -24,6 +31,7 @@ import {
   isUniqueConstraint,
   nowIso,
   toIsoString,
+  withTransaction,
 } from "../db/index.ts";
 import { isUserRegistrationEnabled } from "../settings.ts";
 import {
@@ -56,8 +64,11 @@ const loginSchema = z
   })
   .refine((input) => input.identifier || input.email);
 
-const registerSchema = z.object({
+const registrationEmailSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).email(),
+});
+const registerSchema = registrationEmailSchema.extend({
+  verificationCode: z.string().trim().max(6).optional(),
   username: z
     .string()
     .trim()
@@ -125,18 +136,33 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
+  async function requireRegistration() {
+    if (await isSetupRequired(db)) throw conflict("Setup must be completed first");
+    if (!(await isUserRegistrationEnabled(db))) {
+      throw forbidden("User registration is disabled");
+    }
+  }
+
+  app.post(
+    "/register/code",
+    { config: { rateLimit: { max: 5, timeWindow: "15 minutes" } } },
+    async (request) => {
+      await requireRegistration();
+      if (!config.smtpUrl) throw conflict("Registration verification settings changed");
+      const { email } = parseInput(registrationEmailSchema, request.body);
+      const existing = await db.query("SELECT 1 FROM users WHERE lower(email) = $1", [email]);
+      if (existing.rowCount) throw conflict("An account already exists for this email");
+      return sendRegistrationCode(db, config, mailer, email);
+    },
+  );
+
   app.post(
     "/register",
     {
       config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
     },
     async (request, reply) => {
-      if (await isSetupRequired(db)) {
-        throw conflict("Setup must be completed first");
-      }
-      if (!(await isUserRegistrationEnabled(db))) {
-        throw forbidden("User registration is disabled");
-      }
+      await requireRegistration();
       const input = parseInput(registerSchema, request.body);
       if (await findUserByUsername(db, input.username)) {
         throw conflict("That username is already in use");
@@ -145,22 +171,33 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
         throw conflict("An account already exists for this email");
       }
 
+      const codeId = config.smtpUrl
+        ? await verifyRegistrationCode(db, input.email, input.verificationCode)
+        : null;
       const userId = newId();
       const passwordHash = await hashPassword(input.password);
       try {
-        await db.query(
-          `INSERT INTO users
-             (id, email, username, display_name, password_hash,
-              global_role, status, email_verified_at)
-           VALUES ($1, $2, $3, $4, $5, 'user', 'active', NULL)`,
-          [
-            userId,
-            input.email,
-            input.username,
-            input.displayName ?? input.username,
-            passwordHash,
-          ],
-        );
+        await withTransaction(db, async (client) => {
+          if (!(await isUserRegistrationEnabled(client))) {
+            throw forbidden("User registration is disabled");
+          }
+          if (config.smtpUrl && !codeId) throw badRequest("Registration code required");
+          if (codeId) await consumeRegistrationCode(client, codeId);
+          await client.query(
+            `INSERT INTO users
+               (id, email, username, display_name, password_hash,
+                global_role, status, email_verified_at)
+             VALUES ($1, $2, $3, $4, $5, 'user', 'active', $6)`,
+            [
+              userId,
+              input.email,
+              input.username,
+              input.displayName ?? input.username,
+              passwordHash,
+              codeId ? nowIso() : null,
+            ],
+          );
+        });
       } catch (error) {
         if (isUniqueConstraint(error)) {
           throw conflict("Username or email is already in use");
@@ -269,20 +306,7 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
           "Transfer or delete organizations created by this account before deleting it",
         );
       }
-      await client.query(
-        `DELETE FROM repository_grants
-          WHERE subject_type = 'user' AND subject_id = $1`,
-        [user.id],
-      );
-      await client.query(
-        `DELETE FROM invites WHERE invited_by = $1`,
-        [user.id],
-      );
-      await client.query(
-        `UPDATE audit_events SET actor_user_id = NULL WHERE actor_user_id = $1`,
-        [user.id],
-      );
-      await client.query(`DELETE FROM users WHERE id = $1`, [user.id]);
+      await deleteAccountRecords(client, user.id);
       await audit(client, {
         actorUserId: null,
         action: "auth.account_deleted",
@@ -355,6 +379,9 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
         [invite.id, nowIso()],
       );
       if (invite.organization_id) {
+        if (invite.organization_role === "owner") {
+          await assertOrganizationOwnerAllowed(client);
+        }
         await client.query(
           `INSERT INTO organization_members (organization_id, user_id, role)
            VALUES ($1, $2, $3)`,
@@ -596,6 +623,7 @@ export const registerAuthRoutes: FastifyPluginAsync = async (app) => {
         user.id,
         config.accessTokenTtlSeconds,
       ),
+      repositoryTokenTtlSeconds: config.repositoryTokenTtlSeconds,
     };
   });
 

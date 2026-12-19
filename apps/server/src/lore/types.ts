@@ -58,6 +58,7 @@ export interface LoreClient {
     defaultBranchName?: string;
     token: string;
   }): Promise<LoreRepository>;
+  renameRepository(repositoryId: string, name: string, token: string): Promise<void>;
   deleteRepository(repositoryId: string, token: string): Promise<void>;
   getRepositorySnapshot(
     repositoryId: string,
@@ -70,6 +71,22 @@ export interface LoreClient {
     token: string;
   }): Promise<number>;
   listBranches(repositoryId: string, token: string): Promise<BranchSummary[]>;
+  createBranch(input: {
+    repositoryId: string;
+    baseBranchId: string;
+    name: string;
+    token: string;
+  }): Promise<BranchSummary>;
+  archiveBranch(input: {
+    repositoryId: string;
+    branchId: string;
+    token: string;
+  }): Promise<BranchSummary>;
+  restoreBranch(input: {
+    repositoryId: string;
+    branchId: string;
+    token: string;
+  }): Promise<BranchSummary>;
   listRevisions(
     repositoryId: string,
     branchId: string,

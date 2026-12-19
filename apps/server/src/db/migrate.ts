@@ -279,6 +279,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     ),
   );
   await markMigration(db, "019_unified_lore_address");
+  db.exec(
+    await readFile(path.join(here, "migrations", "020_registration_codes.sqlite.sql"), "utf8"),
+  );
+  await markMigration(db, "020_registration_codes");
 }
 
 async function markMigration(db: Database, version: string): Promise<void> {

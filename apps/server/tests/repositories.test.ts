@@ -20,6 +20,8 @@ import {
   listAccessibleRepositories,
   listAccessibleRepositoriesWithPermission,
   registerRepositoryFromLore,
+  renameRepositoryFromLore,
+  markRepositoryStatus,
   repositoryPermission,
 } from "../src/repositories.ts";
 
@@ -71,6 +73,43 @@ describe("repository ownership and deletion", () => {
         [repositoryId, admin!.id],
       );
       expect(grants.rows).toEqual([{ permission: "admin" }]);
+    } finally {
+      await db.end();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("authorizes rename, preserves identity, and audits a retried callback once", async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "lore-rename-"));
+    const db = createDatabase(path.join(directory, "portal.sqlite"));
+    try {
+      await migrate(db);
+      await seedInitialAdmin(db, loadConfig({ NODE_ENV: "test" }));
+      const rows = await db.query<{ id: string }>("SELECT id FROM users");
+      const user = (await findUserById(db, rows.rows[0]!.id))!;
+      const id = newId();
+      await registerRepositoryFromLore(db, { repositoryId: id, user, name: "admin/old" });
+      await registerRepositoryFromLore(db, { repositoryId: newId(), user, name: "admin/taken" });
+      const rename = (name: string) => renameRepositoryFromLore(db, user, id, name);
+      await expect(rename("admin/new")).rejects.toMatchObject({ code: "conflict" });
+      await markRepositoryStatus(db, id, "active");
+      await expect(rename("other/new")).rejects.toMatchObject({ code: "forbidden" });
+      await expect(rename("admin/x/y")).rejects.toMatchObject({ code: "bad_request" });
+      await expect(rename("admin/taken")).rejects.toMatchObject({ code: "conflict" });
+      await expect(renameRepositoryFromLore(db, { ...user, id: newId() }, id, "admin/new"))
+        .rejects.toMatchObject({ code: "forbidden" });
+      await rename("admin/new");
+      await rename("admin/new");
+      expect(await findRepositoryBySlug(db, "admin", "old")).toBeNull();
+      expect(await findRepositoryBySlug(db, "admin", "new"))
+        .toMatchObject({ id, slug: "new", name: "admin/new", ownerUserId: user.id });
+      const events = await db.query<{ metadata: string }>(
+        "SELECT metadata FROM audit_events WHERE action = 'repository.renamed' AND target_id = $1",
+        [id],
+      );
+      expect(events.rows).toHaveLength(1);
+      expect(JSON.parse(events.rows[0]!.metadata))
+        .toEqual({ oldName: "admin/old", newName: "admin/new" });
     } finally {
       await db.end();
       rmSync(directory, { recursive: true, force: true });

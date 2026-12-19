@@ -39,10 +39,13 @@ export interface BranchSummary {
   id: string;
   name: string;
   creator: string;
+  category?: string;
+  created?: number;
   latest: string;
   deleted: boolean;
   parentBranchId: string | null;
   parentRevision: string | null;
+  ancestors?: string[];
 }
 
 export interface RevisionSummary {

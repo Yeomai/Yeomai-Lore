@@ -1,8 +1,16 @@
 import dgram from "node:dgram";
-import { readFileSync, unwatchFile, watchFile } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  unwatchFile,
+  watchFile,
+} from "node:fs";
 import http from "node:http";
 import http2 from "node:http2";
 import net from "node:net";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 
@@ -27,6 +35,7 @@ export async function startPublicGateway(options = {}) {
     publicServer: null,
     webServer: null,
     loreServer: null,
+    unifiedGatewayServer: null,
     loreSession: null,
     udpSocket: null,
     udpSessions: new Map(),
@@ -93,6 +102,7 @@ export async function startPublicGateway(options = {}) {
       publicPort,
       state.udpSessions,
     );
+    await startUnifiedGateway(config, state);
   } catch (error) {
     await closeGateway(state);
     throw error;
@@ -188,6 +198,10 @@ function readGatewayConfig(options) {
     options.tlsCertFile ?? process.env.PUBLIC_GATEWAY_TLS_CERT_FILE;
   const tlsKeyFile =
     options.tlsKeyFile ?? process.env.PUBLIC_GATEWAY_TLS_KEY_FILE;
+  const unifiedGatewaySocket =
+    options.unifiedGatewaySocket ??
+    process.env.PUBLIC_GATEWAY_UNIX_SOCKET ??
+    null;
   if (Boolean(tlsCertFile) !== Boolean(tlsKeyFile)) {
     throw new Error(
       "PUBLIC_GATEWAY_TLS_CERT_FILE and PUBLIC_GATEWAY_TLS_KEY_FILE must be set together",
@@ -219,6 +233,7 @@ function readGatewayConfig(options) {
     quic,
     tlsCertFile,
     tlsKeyFile,
+    unifiedGatewaySocket,
     pushCheckSecretFile:
       options.pushCheckSecretFile ??
       process.env.INTERNAL_GATEWAY_SECRET_FILE ??
@@ -332,9 +347,10 @@ function proxyTransport(socket, webPort, lorePort, config) {
 function proxyHttp1ToWeb(request, response, config) {
   const headers = transportHeaders(request.headers);
   if (config.tlsCertFile) headers["x-forwarded-proto"] = "https";
+  const upstreamTarget = httpUpstreamTarget(request.url, config);
   const upstream = http.request({
-    host: config.web.host,
-    port: config.web.port,
+    host: upstreamTarget.host,
+    port: upstreamTarget.port,
     method: request.method,
     path: request.url,
     headers,
@@ -356,7 +372,7 @@ function proxyHttp1ToWeb(request, response, config) {
       return;
     }
     response.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
-    response.end("Web upstream unavailable\n");
+    response.end(`${upstreamTarget.label} upstream unavailable\n`);
   });
 
   request.pipe(upstream);
@@ -369,9 +385,10 @@ function proxyHttp2ToWeb(request, response, config) {
   delete headers[":scheme"];
   delete headers[":authority"];
   if (config.tlsCertFile) headers["x-forwarded-proto"] = "https";
+  const upstreamTarget = httpUpstreamTarget(request.url, config);
   const upstream = http.request({
-    host: config.web.host,
-    port: config.web.port,
+    host: upstreamTarget.host,
+    port: upstreamTarget.port,
     method: request.method,
     path: request.url,
     headers,
@@ -390,10 +407,26 @@ function proxyHttp2ToWeb(request, response, config) {
         "content-type": "text/plain; charset=utf-8",
       });
     }
-    response.end("Web upstream unavailable\n");
+    response.end(`${upstreamTarget.label} upstream unavailable\n`);
   });
 
   request.pipe(upstream);
+}
+
+function httpUpstreamTarget(requestUrl, config) {
+  const pathname = (requestUrl ?? "/").split("?", 1)[0];
+  if (
+    pathname === "/health_check" ||
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/oauth" ||
+    pathname.startsWith("/oauth/") ||
+    pathname === "/.well-known" ||
+    pathname.startsWith("/.well-known/")
+  ) {
+    return { ...config.api, label: "API" };
+  }
+  return { ...config.web, label: "Web" };
 }
 
 function proxyGrpc(request, response, config, state) {
@@ -511,7 +544,11 @@ async function proxyQuotaCheckedGrpc(request, response, config, state) {
       failure?.error?.message ??
       failure?.message ??
       "Repository storage quota exceeded";
-    const status =
+    // Lore retries RESOURCE_EXHAUSTED as throttling. A fixed storage limit
+    // needs a smaller push, so report OUT_OF_RANGE (Oversized) instead.
+    const overQuota = check.status === 409 &&
+      failure?.error?.details?.reason === "personal_storage_quota_exceeded";
+    const status = overQuota ? 11 :
       check.status === 403
         ? 7
         : check.status === 404
@@ -837,6 +874,45 @@ function bindUdp(socket, port, host) {
   });
 }
 
+async function startUnifiedGateway(config, state) {
+  if (!config.unifiedGatewaySocket) return;
+
+  const socketPath = path.resolve(config.unifiedGatewaySocket);
+  mkdirSync(path.dirname(socketPath), { recursive: true });
+  rmSync(socketPath, { force: true });
+
+  const server = http.createServer((request, response) => {
+    proxyHttp1ToWeb(request, response, config);
+  });
+  server.on("upgrade", (request, socket, head) => {
+    proxyWebSocket(request, socket, head, config);
+  });
+  server.on("clientError", (error, socket) => {
+    console.error("fnOS unified gateway client error", error.message);
+    socket.destroy();
+  });
+  await listenUnix(server, socketPath);
+  chmodSync(socketPath, 0o600);
+  state.unifiedGatewayServer = server;
+  state.unifiedGatewaySocket = socketPath;
+}
+
+function listenUnix(server, socketPath) {
+  return new Promise((resolve, reject) => {
+    const onError = (error) => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(socketPath);
+  });
+}
+
 async function closeGateway(state) {
   if (state.closed) return;
   state.closed = true;
@@ -846,7 +922,12 @@ async function closeGateway(state) {
   }
 
   await Promise.all(
-    [state.publicServer, state.webServer, state.loreServer]
+    [
+      state.publicServer,
+      state.webServer,
+      state.loreServer,
+      state.unifiedGatewayServer,
+    ]
       .filter(Boolean)
       .map(
         (server) =>
@@ -863,6 +944,9 @@ async function closeGateway(state) {
   }
   state.udpSessions.clear();
   state.udpSocket?.close();
+  if (state.unifiedGatewaySocket) {
+    rmSync(state.unifiedGatewaySocket, { force: true });
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

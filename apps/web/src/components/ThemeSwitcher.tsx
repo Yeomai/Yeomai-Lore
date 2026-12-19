@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/client";
+import { withWebBasePath } from "../lib/web-base-path";
 
 type Theme = "light" | "dark";
 
@@ -36,7 +37,7 @@ export function ThemeSwitcher() {
       aria-label={label}
       title={label}
     >
-      <img src="/theme.png" alt="" aria-hidden="true" />
+      <img src={withWebBasePath("/theme.png")} alt="" aria-hidden="true" />
     </button>
   );
 }

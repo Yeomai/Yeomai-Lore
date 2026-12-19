@@ -1,10 +1,14 @@
 "use client";
 
+import { withWebBasePath } from "./web-base-path";
+
+export { withWebBasePath } from "./web-base-path";
+
 export async function clientApi<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(withWebBasePath(path), {
     ...init,
     credentials: "same-origin",
     cache: "no-store",
